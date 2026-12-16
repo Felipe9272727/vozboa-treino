@@ -14,16 +14,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev ffmpeg
       - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper
       - run: python bake/qwen_gerar.py design ${{ matrix.id }} out/qwen-design-${{ matrix.id }}
       - run: python bake/entender.py out/qwen-design-${{ matrix.id }}
       - run: mkdir -p ref && cp out/qwen-design-${{ matrix.id }}/ref.wav ref/${{ matrix.id }}.wav
       - uses: actions/upload-artifact@v4
-        with: {name: ref-${{ matrix.id }}, path: ref/}
+        with:
+          name: ref-${{ matrix.id }}
+          path: ref/
       - uses: actions/upload-artifact@v4
-        with: {name: c-qwen-design-${{ matrix.id }}, path: out/}
+        with:
+          name: c-qwen-design-${{ matrix.id }}
+          path: out/
   custom:
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -31,13 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev ffmpeg
       - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper
       - run: python bake/qwen_gerar.py custom ${{ matrix.id }} out/qwen-custom-${{ matrix.id }}
       - run: python bake/entender.py out/qwen-custom-${{ matrix.id }}
       - uses: actions/upload-artifact@v4
-        with: {name: c-qwen-custom-${{ matrix.id }}, path: out/}
+        with:
+          name: c-qwen-custom-${{ matrix.id }}
+          path: out/
   clone:
     needs: design
     if: always()
@@ -47,15 +55,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: ref-${{ matrix.id }}, path: refs}
+        with:
+          name: ref-${{ matrix.id }}
+          path: refs
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev ffmpeg
       - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper
       - run: python bake/qwen_gerar.py clone ${{ matrix.id }} out/qwen-clone-${{ matrix.id }}
       - run: python bake/entender.py out/qwen-clone-${{ matrix.id }}
       - uses: actions/upload-artifact@v4
-        with: {name: c-qwen-clone-${{ matrix.id }}, path: out/}
+        with:
+          name: c-qwen-clone-${{ matrix.id }}
+          path: out/
   chatterbox:
     needs: design
     if: always()
@@ -65,9 +78,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: ref-${{ matrix.id }}, path: refs}
+        with:
+          name: ref-${{ matrix.id }}
+          path: refs
       - uses: actions/setup-python@v5
-        with: {python-version: "3.11"}
+        with:
+          python-version: "3.11"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: git clone -q --depth 1 https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-pt-br cbspace
       - run: |
@@ -76,7 +92,9 @@ jobs:
       - run: CB_DIR=$PWD/cbspace python bake/cb_gerar.py refs/${{ matrix.id }}.wav out/chatterbox-${{ matrix.id }}
       - run: python bake/entender.py out/chatterbox-${{ matrix.id }}
       - uses: actions/upload-artifact@v4
-        with: {name: c-chatterbox-${{ matrix.id }}, path: out/}
+        with:
+          name: c-chatterbox-${{ matrix.id }}
+          path: out/
   resumo:
     needs: [design, custom, clone, chatterbox]
     if: always()
@@ -84,7 +102,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {pattern: c-*, path: tudo, merge-multiple: true}
+        with:
+          pattern: c-*
+          path: tudo
+          merge-multiple: true
       - run: python bake/resumo.py
       - uses: actions/upload-artifact@v4
-        with: {name: bakeoff-resumo, path: tudo/RESUMO.txt}
+        with:
+          name: bakeoff-resumo
+          path: tudo/RESUMO.txt
