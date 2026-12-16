@@ -1,0 +1,53 @@
+name: refbusca
+on:
+  workflow_dispatch:
+    inputs:
+      lista:
+        description: "variantes (args do refbusca.py separados por ;)"
+        required: true
+      refs_run:
+        description: "run com refs-br"
+        default: "49846984324"
+permissions:
+  actions: read
+  contents: read
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.m.outputs.m }}
+    steps:
+      - id: m
+        env:
+          L: ${{ inputs.lista }}
+        run: echo "m=$(python3 -c "import json,os;print(json.dumps([x.strip() for x in os.environ['L'].split(';') if x.strip()]))")" >> $GITHUB_OUTPUT
+  gerar:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ${{ fromJson(needs.prep.outputs.m) }}
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.refs_run }} -n refs-br -D bake
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts scipy faster-whisper transformers
+      - id: n
+        env:
+          V: ${{ matrix.v }}
+        run: echo "n=rb-$(echo "$V" | sed 's/ /_/g; s/[=:]/-/g')" >> $GITHUB_OUTPUT
+      - run: python bake/refbusca.py out/${{ steps.n.outputs.n }} ${{ matrix.v }}
+      - run: python bake/sotaque2.py out/${{ steps.n.outputs.n }} | tee out/${{ steps.n.outputs.n }}/sotaque.txt
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.n.outputs.n }}
+          path: out/
