@@ -12,6 +12,8 @@ from chatterbox.src.chatterbox.models.t3.modules.cond_enc import T3Cond
 torch.set_num_threads(os.cpu_count())
 modo, ident, saida = sys.argv[1:4]; os.makedirs(saida, exist_ok=True)
 import json
+if len(sys.argv) > 4:
+    os.environ["EXAG"], os.environ["CFG"], os.environ["TEMP"] = sys.argv[4:7]
 if ident.isdigit(): ident = list(json.load(open("refs_br/info.json")))[int(ident)]
 print("locutor/ref:", ident, flush=True)
 EXAG, CFG, TEMP = float(os.environ.get("EXAG", 0.5)), float(os.environ.get("CFG", 0.5)), float(os.environ.get("TEMP", 0.8))

@@ -1,0 +1,63 @@
+name: cb3
+on:
+  workflow_dispatch:
+    inputs:
+      refs_run: {description: "run com refs-br", default: "49846984324"}
+env:
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+jobs:
+  cb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        c: ["mistura:3:0.5:0.5:0.8", "mistura:4:0.5:0.5:0.8", "mistura:5:0.5:0.5:0.8", "mistura:6:0.5:0.5:0.8", "mistura:7:0.5:0.5:0.8",
+            "mistura:1:0.35:0.5:0.6", "mistura:1:0.7:0.4:0.8", "mistura:1:0.5:0.3:0.7",
+            "mistura:2:0.35:0.5:0.6", "mistura:2:0.7:0.4:0.8", "mistura:2:0.5:0.3:0.7"]
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.refs_run }} -n refs-br -D .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: git clone -q --depth 1 https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-pt-br cbspace
+      - run: |
+          pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy==1.26.0 resampy==0.4.3 librosa==0.10.0 s3tokenizer transformers==4.46.3 diffusers==0.29.0 omegaconf==2.3.0 resemble-perth==1.0.1 silero-vad==5.1.2 conformer==0.3.2 safetensors huggingface_hub soundfile
+      - id: n
+        env:
+          C: ${{ matrix.c }}
+        run: |
+          IFS=: read M I E G T <<< "$C"; echo "args=$M $I out/cb-$M$I-e$E-c$G-t$T $E $G $T" >> $GITHUB_OUTPUT; echo "n=cb-$M$I-e$E-c$G-t$T" >> $GITHUB_OUTPUT
+      - run: CB_DIR=$PWD/cbspace python bake/cb_br.py ${{ steps.n.outputs.args }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b-${{ steps.n.outputs.n }}
+          path: out/
+  ouvir:
+    needs: cb
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy faster-whisper
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: b-*
+          path: sis
+          merge-multiple: true
+      - run: python bake/sotaque2.py sis/* | tee sotaque.txt
+      - run: for d in sis/*; do echo "$(python bake/entender.py $d | tail -1) $(basename $d)"; done | tee wer.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cb3-ouvido
+          path: |
+            sotaque.txt
+            wer.txt
