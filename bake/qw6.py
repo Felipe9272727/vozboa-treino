@@ -44,6 +44,8 @@ prompt = m.create_voice_clone_prompt(ref_audio=(rw[0], rsr), ref_text=REF)
 prompt[0].ref_spk_embedding = e
 wavs = []
 textos = json.load(open(os.path.join(AQ, "canal_textos.json"))) if a.get("canal") else FRASES
+if a.get("continuo"):
+    textos = [" ".join(t.strip() for t in textos)]
 if a.get("faixa"):
     i0, i1 = map(int, a["faixa"].split(":")); idx = list(range(i0, min(i1, len(textos))))
 else:
@@ -55,7 +57,7 @@ log = []; wavs = []; alvo_st = None
 for i in idx:
     t = textos[i]; cands = []
     for j in range(N):
-        torch.manual_seed(1234 + 7919 * j)
+        torch.manual_seed(1234 + 7919 * j + 100003 * int(a.get("s", 0)))
         w, so = m.generate_voice_clone(text=t, language="Portuguese", voice_clone_prompt=prompt, do_sample=True,
                                        temperature=float(a.get("temp", 0.9)), top_p=float(a.get("top_p", 1.0)))
         w = np.asarray(w[0], np.float32)
