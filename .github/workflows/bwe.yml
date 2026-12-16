@@ -28,7 +28,7 @@ jobs:
         run: gh run download ${{ inputs.run }} -p 'b-*' -D ent
       - id: n
         env: {V: "${{ matrix.v }}"}
-        run: echo "n=bwe-$(echo "$V" | tr ' =:' '_--')" >> $GITHUB_OUTPUT
+        run: echo "n=bwe-$(echo "$V" | sed 's/ /_/g; s/[=:]/-/g')" >> $GITHUB_OUTPUT
       - run: python bake/bwe.py ent out $( [ "${{ matrix.v }}" = padrao ] || echo "${{ matrix.v }}" )
       - uses: actions/upload-artifact@v4
         if: always()
