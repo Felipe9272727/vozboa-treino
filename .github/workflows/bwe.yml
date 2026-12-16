@@ -1,0 +1,35 @@
+name: bwe
+on:
+  workflow_dispatch:
+    inputs:
+      run: {description: "run com os áudios (artefatos b-*)", required: true}
+      args: {description: "variantes de args do bwe.py separadas por ;", default: "padrao"}
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs: {m: "${{ steps.m.outputs.m }}"}
+    steps:
+      - id: m
+        env: {L: "${{ inputs.args }}"}
+        run: echo "m=$(python3 -c "import json,os;print(json.dumps([x.strip() for x in os.environ['L'].split(';') if x.strip()]))")" >> $GITHUB_OUTPUT
+  bwe:
+    needs: prep
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ${{ fromJson(needs.prep.outputs.m) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q git+https://github.com/ysharma3501/LavaSR.git soundfile
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh run download ${{ inputs.run }} -p 'b-*' -D ent
+      - id: n
+        env: {V: "${{ matrix.v }}"}
+        run: echo "n=bwe-$(echo "$V" | tr ' =:' '_--')" >> $GITHUB_OUTPUT
+      - run: python bake/bwe.py ent out $( [ "${{ matrix.v }}" = padrao ] || echo "${{ matrix.v }}" )
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ steps.n.outputs.n }}", path: out/}
