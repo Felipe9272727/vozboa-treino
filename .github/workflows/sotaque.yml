@@ -12,7 +12,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng
-      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy onnx onnxscript
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -25,8 +25,11 @@ jobs:
           done
           cp -r bake/calib/kokoro_b1k18 sis/
           ls sis
-      - run: python bake/sotaque.py sis/* | tee sotaque.txt
+      - run: python bake/sotaque2.py sis/* | sort -k3 -n -r | tee sotaque.txt
+      - run: python bake/sotaque2.py --onnx sotaque_ptbr.onnx
       - uses: actions/upload-artifact@v4
         with:
           name: sotaque
-          path: sotaque.txt
+          path: |
+            sotaque.txt
+            sotaque_ptbr.onnx
