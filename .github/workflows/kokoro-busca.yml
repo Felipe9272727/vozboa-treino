@@ -35,4 +35,4 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {pattern: "busca-*", path: res}
       - run: python -u kft/busca.py juntar res pack.pt | tee resumo.txt
-      - run: gh release create ${{ inputs.nome }} pack.pt pack.json resumo.txt -R ${{ github.repository }} -t "${{ inputs.nome }}" -n "$(tail -3 resumo.txt)"
+      - run: gh release create ${{ inputs.nome }} pack.pt pack.bin pack.json resumo.txt -R ${{ github.repository }} -t "${{ inputs.nome }}" -n "$(tail -3 resumo.txt)"

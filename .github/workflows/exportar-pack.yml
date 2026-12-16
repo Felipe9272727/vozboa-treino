@@ -1,0 +1,17 @@
+name: exportar-pack
+on:
+  workflow_dispatch:
+    inputs:
+      nome: {default: "busca-1"}
+permissions:
+  contents: write
+jobs:
+  exportar:
+    runs-on: ubuntu-latest
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu numpy
+      - run: |
+          gh release download ${{ inputs.nome }} -R ${{ github.repository }} -p pack.pt
+          python -c "import torch,numpy as np; p=torch.load('pack.pt'); print(p.shape); p.float().numpy().astype(np.float32).tofile('pack.bin')"
+          gh release upload ${{ inputs.nome }} pack.bin -R ${{ github.repository }} --clobber

@@ -140,7 +140,9 @@ def juntar(pasta, saida):
         res.append((nn, x))
     res.sort(reverse=True)
     wt, wp = pesos(np.array(res[0][1]))
-    torch.save(misturar(P, wt, wp), saida)
+    pk = misturar(P, wt, wp)
+    torch.save(pk, saida)
+    pk.numpy().astype(np.float32).tofile(saida.replace(".pt", ".bin"))          # formato do celular (voz.py)
     json.dump(dict(nota_novas=res[0][0], base_novas=base, timbre=dict(zip(TIMBRE, wt.tolist())),
                    prosodia=dict(zip(PROSODIA, wp.tolist()))), open(saida.replace(".pt", ".json"), "w"), indent=1)
     print("escolhida:", res[0][0])
