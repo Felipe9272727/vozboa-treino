@@ -44,8 +44,35 @@ prompt = m.create_voice_clone_prompt(ref_audio=(rw[0], rsr), ref_text=REF)
 prompt[0].ref_spk_embedding = e
 wavs = []
 textos = json.load(open(os.path.join(AQ, "canal_textos.json"))) if a.get("canal") else FRASES
-for i, t in enumerate(textos):
-    torch.manual_seed(1234)
-    w, so = m.generate_voice_clone(text=t, language="Portuguese", voice_clone_prompt=prompt, do_sample=True, temperature=float(a.get("temp", 0.9)), top_p=float(a.get("top_p", 1.0)))
-    sf.write(os.path.join(saida, f"f{i+1}.wav"), w[0], so); wavs.append(w[0]); print("ok", i, flush=True)
+if a.get("faixa"):
+    i0, i1 = map(int, a["faixa"].split(":")); idx = list(range(i0, min(i1, len(textos))))
+else:
+    idx = list(range(len(textos)))
+N = int(a.get("takes", 1))
+from f0simples import f0_mediana
+def cosseno(u, v): return float(torch.nn.functional.cosine_similarity(u.flatten()[None], v.flatten()[None]))
+log = []; wavs = []; alvo_st = None
+for i in idx:
+    t = textos[i]; cands = []
+    for j in range(N):
+        torch.manual_seed(1234 + 7919 * j)
+        w, so = m.generate_voice_clone(text=t, language="Portuguese", voice_clone_prompt=prompt, do_sample=True,
+                                       temperature=float(a.get("temp", 0.9)), top_p=float(a.get("top_p", 1.0)))
+        w = np.asarray(w[0], np.float32)
+        hz = f0_mediana(w, so)
+        cs = cosseno(m.create_voice_clone_prompt(ref_audio=(w, so), x_vector_only_mode=True)[0].ref_spk_embedding, e) if N > 1 else 1.0
+        cands.append((w, hz, cs))
+    if N > 1:
+        hzs = [c[1] for c in cands if c[1] > 0]
+        st_alvo = alvo_st if alvo_st is not None else 12 * np.log2(np.median(hzs))
+        def nota(c): return c[2] - 0.04 * abs(12 * np.log2(max(c[1], 1)) - st_alvo)
+        melhor = max(cands, key=nota)
+        if alvo_st is None: alvo_st = 12 * np.log2(max(melhor[1], 1))
+        else: alvo_st = 0.8 * alvo_st + 0.2 * 12 * np.log2(max(melhor[1], 1))
+    else:
+        melhor = cands[0]
+    w, hz, cs = melhor
+    log.append({"i": i, "hz": round(hz, 1), "cos": round(cs, 4), "cands": [(round(c[1], 1), round(c[2], 4)) for c in cands]})
+    sf.write(os.path.join(saida, f"f{i+1}.wav"), w, so); wavs.append(w); print("ok", i, log[-1], flush=True)
+json.dump(log, open(os.path.join(saida, "consistencia.json"), "w"), indent=1)
 sf.write(os.path.join(saida, "todas.wav"), juntar(wavs, so), so)
