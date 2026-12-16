@@ -19,7 +19,7 @@ _mel = torchaudio.transforms.MelSpectrogram(sample_rate=SR, n_fft=2048, win_leng
 
 
 def carregar_modelo(pesos="kokoro-v1_0.pth", config="config.json"):
-    from kokoro.model import KModel
+    from kokoro_modelo import KModel
     m = KModel(config=config, model=pesos)
     return m
 

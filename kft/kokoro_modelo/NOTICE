@@ -1,0 +1,2 @@
+Os arquivos desta pasta vêm de https://github.com/hexgrad/kokoro (Apache License 2.0, Copyright hexgrad).
+Única mudança: import relativo do custom_stft em istftnet.py.

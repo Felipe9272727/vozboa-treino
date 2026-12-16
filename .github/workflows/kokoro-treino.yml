@@ -1,0 +1,81 @@
+name: kokoro-treino
+# Uma rodada = 16 máquinas treinando em paralelo (cada uma com sua parte das falas) + um job que tira a média,
+# gera amostras e dispara a rodada seguinte. Pontos de partida e dados ficam em Releases do próprio repo.
+on:
+  workflow_dispatch:
+    inputs:
+      rodada: {description: "número da rodada (1 = começa do Kokoro original)", default: "1"}
+      rodadas: {description: "total de rodadas", default: "3"}
+      minutos: {description: "minutos de treino por máquina", default: "120"}
+      lr: {description: "taxa de aprendizado", default: "5e-5"}
+permissions:
+  contents: write
+  actions: write
+concurrency: kokoro-treino
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: release dos dados
+        if: inputs.rodada == '1'
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release view dados -R ${{ github.repository }} >/dev/null 2>&1 || gh release create dados -R ${{ github.repository }} -t "dados preparados" -n "Falas do locutor 10107 (CML-TTS pt, CC BY 4.0) com durações/F0/N."
+  maquinas:
+    needs: preparar
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: bash kft/ambiente.sh
+      - name: dados
+        run: |
+          if gh release download dados -R ${{ github.repository }} -p "dados-${{ matrix.k }}.pt" 2>/dev/null; then
+            echo "dados já preparados"
+          else
+            python -u kft/dados.py ${{ matrix.k }} 16 dados-${{ matrix.k }}.pt
+            gh release upload dados dados-${{ matrix.k }}.pt -R ${{ github.repository }} --clobber
+          fi
+      - name: ponto de partida
+        run: |
+          if [ "${{ inputs.rodada }}" = "1" ]; then echo base > ponto.txt; else
+            gh release download rodada-$(( ${{ inputs.rodada }} - 1 )) -R ${{ github.repository }} -p media.pt && echo media.pt > ponto.txt; fi
+      - name: treino
+        run: |
+          SO_VOZ=0; [ "${{ inputs.rodada }}" = "1" ] && SO_VOZ=30
+          python -u kft/treino.py dados-${{ matrix.k }}.pt $(cat ponto.txt) maquina-${{ matrix.k }}.pt ${{ inputs.minutos }} \
+            --semente $(( ${{ matrix.k }} + 100 * ${{ inputs.rodada }} )) --so-voz $SO_VOZ --lr ${{ inputs.lr }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maquina-${{ matrix.k }}
+          path: maquina-${{ matrix.k }}.pt
+          retention-days: 2
+  juntar:
+    needs: maquinas
+    if: always()
+    runs-on: ubuntu-latest
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: bash kft/ambiente.sh
+      - uses: actions/download-artifact@v4
+        with: {pattern: "maquina-*", path: rodada}
+      - name: média e amostras
+        run: |
+          if [ "${{ inputs.rodada }}" = "1" ]; then ANT=base; else
+            gh release download rodada-$(( ${{ inputs.rodada }} - 1 )) -R ${{ github.repository }} -p media.pt -O anterior.pt; ANT=anterior.pt; fi
+          python -u kft/media.py rodada $ANT media.pt amostras | tee resumo.txt
+          (cd amostras && zip -q ../amostras.zip *.wav)
+          gh release create rodada-${{ inputs.rodada }} media.pt amostras.zip resumo.txt -R ${{ github.repository }} \
+            -t "rodada ${{ inputs.rodada }}" -n "$(tail -5 resumo.txt)"
+      - name: próxima rodada
+        if: inputs.rodada < inputs.rodadas
+        run: gh workflow run kokoro-treino.yml -R ${{ github.repository }} -f rodada=$(( ${{ inputs.rodada }} + 1 )) -f rodadas=${{ inputs.rodadas }} -f minutos=${{ inputs.minutos }} -f lr=${{ inputs.lr }}
