@@ -1,0 +1,32 @@
+name: sotaque
+on:
+  workflow_dispatch:
+    inputs:
+      runs: {description: "run ids com artefatos b-* / c-* / refs-br", default: "49846984324 49837819122"}
+jobs:
+  ouvir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p sis
+          for R in ${{ inputs.runs }}; do
+            gh run download $R -p 'b-*' -D t_$R 2>/dev/null || true
+            gh run download $R -p 'c-*' -D t_$R 2>/dev/null || true
+            gh run download $R -n refs-br -D rb_$R 2>/dev/null && cp -r rb_$R/humanos_br/* sis/ || true
+            for d in t_$R/*/*; do [ -d "$d" ] && cp -r "$d" sis/; done
+          done
+          cp -r bake/calib/kokoro_b1k18 sis/
+          ls sis
+      - run: python bake/sotaque.py sis/* | tee sotaque.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sotaque
+          path: sotaque.txt

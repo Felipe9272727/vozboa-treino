@@ -22,14 +22,18 @@ def dito(f):
     with torch.no_grad():
         lg = net(**proc(x, sampling_rate=16000, return_tensors="pt")).logits
     return proc.batch_decode(lg.argmax(-1))[0]
+def limpa(ipa):
+    for ch in ["ˈ", "ˌ", "ː", " ", "\u200d", "\u0361", "\n", ",", "."]:
+        ipa = ipa.replace(ch, "")
+    return ipa
 def conta(ipa):
-    s = ipa.replace("ˈ", "").replace("ˌ", "").replace("ː", "")
-    pal = s.count("tʃ") + s.count("dʒ") + s.count("t_ʃ") + s.count("d_ʒ")
+    s = limpa(ipa)
+    pal = s.count("tʃ") + s.count("dʒ")
     vog = sum(ch in VOG for ch in s)
     return pal, vog
 def final_s(ipa):
-    pal = re.findall(r"[sʃzʒ](?=\s|$)", ipa)
-    return sum(p in "ʃʒ" for p in pal), len(pal)
+    s = limpa(ipa); ch = s.count("ʃ") - s.count("tʃ"); sib = ch + s.count("s")
+    return ch, max(sib, 1)
 res = {}
 for pasta in sys.argv[1:]:
     E = D = VE = VD = FS = FN = 0
@@ -37,8 +41,9 @@ for pasta in sys.argv[1:]:
         tf = f[:-4] + ".txt"
         t = open(tf).read() if os.path.exists(tf) else FRASES[int(os.path.basename(f)[1:-4]) - 1]
         e, d = esperado(t), dito(f)
+        if i == 0: print("   esperado:", limpa(e)[:90], "\n   dito    :", limpa(d)[:90], flush=True)
         pe, ve = conta(e); pd, vd = conta(d); fs, fn = final_s(d)
         E += pe; D += pd; VE += ve; VD += vd; FS += fs; FN += fn
-    r = {"palatal": round(D / max(E, 1), 2), "vogais": round(VD / max(VE, 1), 2), "final_s_chiado": round(FS / max(FN, 1), 2)}
+    r = {"palatal": round(D / max(E, 1), 2), "vogais": round(VD / max(VE, 1), 2), "chiado_s": round(FS / max(FN, 1), 2)}
     res[os.path.basename(pasta)] = r; print(f"{os.path.basename(pasta):28s} {r}", flush=True)
 json.dump(res, open("sotaque.json", "w"), indent=1)
