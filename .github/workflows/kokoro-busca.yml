@@ -4,12 +4,16 @@ on:
     inputs:
       nome: {description: "nome da release", default: "busca-1"}
       minutos: {default: "90"}
+      melodia: {description: "bônus por semitom de melodia", default: "0"}
+      extrap: {description: "1 = permite exagerar a prosódia", default: "0"}
+      inicio: {description: "release anterior para partir (vazio = do zero)", default: ""}
 permissions:
   contents: write
 jobs:
   maquinas:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    env: {BUSCA_MELODIA: "${{ inputs.melodia }}", BUSCA_EXTRAP: "${{ inputs.extrap }}"}
     strategy:
       fail-fast: false
       matrix:
@@ -19,6 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: bash kft/ambiente.sh && bash kft/vozes.sh
+      - run: if [ -n "${{ inputs.inicio }}" ]; then cp kft/inicio_${{ inputs.inicio }}.json inicio.json; fi
       - run: python -u kft/busca.py ${{ matrix.k }} ${{ inputs.minutos }} busca-${{ matrix.k }}.json
       - uses: actions/upload-artifact@v4
         with: {name: "busca-${{ matrix.k }}", path: "busca-${{ matrix.k }}.json", retention-days: 5}
@@ -26,7 +31,7 @@ jobs:
     needs: maquinas
     if: always()
     runs-on: ubuntu-latest
-    env: {GH_TOKEN: "${{ github.token }}"}
+    env: {GH_TOKEN: "${{ github.token }}", BUSCA_MELODIA: "${{ inputs.melodia }}", BUSCA_EXTRAP: "${{ inputs.extrap }}"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,5 +39,6 @@ jobs:
       - run: bash kft/ambiente.sh && bash kft/vozes.sh
       - uses: actions/download-artifact@v4
         with: {pattern: "busca-*", path: res}
+      - run: if [ -n "${{ inputs.inicio }}" ]; then cp kft/inicio_${{ inputs.inicio }}.json inicio.json; fi
       - run: python -u kft/busca.py juntar res pack.pt | tee resumo.txt
       - run: gh release create ${{ inputs.nome }} pack.pt pack.bin pack.json resumo.txt -R ${{ github.repository }} -t "${{ inputs.nome }}" -n "$(tail -3 resumo.txt)"
