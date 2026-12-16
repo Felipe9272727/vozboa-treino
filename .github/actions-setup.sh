@@ -15,6 +15,13 @@ pip install -q soundfile munch pydub pyyaml librosa nltk matplotlib accelerate t
 for f in kikiri/StyleTTS2/*.py kikiri/StyleTTS2/Modules/*.py kikiri/StyleTTS2/Utils/*/*.py; do
   sed -i -e 's/"cuda"/"cpu"/g' -e "s/'cuda'/'cpu'/g" -e 's/\.cuda()/.cpu()/g' -e 's/torch\.cuda\.empty_cache()/None/g' "$f"
 done
+python - <<'PY'
+import glob, re
+for f in glob.glob('kikiri/StyleTTS2/**/*.py', recursive=True):
+    s = open(f).read(); n = re.sub(r'([A-Za-z_][\w\.\[\]]*)\.get_device\(\)', r'\1.device', s)
+    if n != s: open(f, 'w').write(n); print('get_device -> device:', f)
+PY
+grep -rn 'get_device\|cuda' kikiri/StyleTTS2/*.py kikiri/StyleTTS2/Modules/*.py | head -20 || true
 grep -rn 'cuda' kikiri/StyleTTS2/train_first.py kikiri/StyleTTS2/train_second.py | head -20 || true
 curl -sSL -o kokoro-v1_0.pth https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/kokoro-v1_0.pth
 python - <<'PY'
