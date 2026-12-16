@@ -16,6 +16,7 @@ def consumidores(g, nome):
 
 
 JANELA = 17
+DESLOC_ST = 0.0
 
 
 def main(ent, sai, k):
@@ -33,7 +34,7 @@ def main(ent, sai, k):
     g.initializer.extend([cst("piso", 60.0), cst("k", k), cst("um", 1.0), cst("eps", 1e-6)])
     J = JANELA
     g.initializer.extend([numpy_helper.from_array(np.ones((1, 1, J), np.float32), P + "w"),
-                          numpy_helper.from_array(np.array([1, 1, -1], np.int64), P + "f3"), cst("km1", k - 1.0)])
+                          numpy_helper.from_array(np.array([1, 1, -1], np.int64), P + "f3"), cst("km1", k - 1.0), cst("desl", DESLOC_ST * np.log(2) / 12)])
     nos = [
         helper.make_node("Greater", [alvo, P + "piso"], [P + "v"]),
         helper.make_node("Cast", [P + "v"], [P + "vf"], to=TensorProto.FLOAT),
@@ -58,7 +59,8 @@ def main(ent, sai, k):
         helper.make_node("Where", [P + "temden", P + "lento0", P + "lmu"], [P + "lento"]),
         helper.make_node("Sub", [P + "lento", P + "lmu"], [P + "d"]),
         helper.make_node("Mul", [P + "d", P + "km1"], [P + "dk"]),
-        helper.make_node("Add", [P + "lf", P + "dk"], [P + "l2"]),
+        helper.make_node("Add", [P + "lf", P + "dk"], [P + "l1"]),
+        helper.make_node("Add", [P + "l1", P + "desl"], [P + "l2"]),
         helper.make_node("Exp", [P + "l2"], [P + "f2"]),
         helper.make_node("Where", [P + "v", P + "f2", alvo], [novo]),
     ]
@@ -80,4 +82,6 @@ def main(ent, sai, k):
 if __name__ == "__main__":
     if len(sys.argv) > 4:
         JANELA = int(sys.argv[4])
+    if len(sys.argv) > 5:
+        DESLOC_ST = float(sys.argv[5])
     main(sys.argv[1], sys.argv[2], float(sys.argv[3]))

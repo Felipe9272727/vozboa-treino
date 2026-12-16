@@ -119,7 +119,7 @@ def sintese_forcada(m, ids, dur_int, f0, n, voz, janela=None):
     return audio, dur_prev[0], F0p[0], Np[0]
 
 
-def ampliar_f0(F0p, k, piso=60.0, janela=9):
+def ampliar_f0(F0p, k, piso=60.0, janela=9, desloc_st=0.0):
     """Amplia a melodia em semitons em torno da média geométrica dos trechos sonoros. Só a linha melódica LENTA
     (média móvel de `janela` pontos de 12,5 ms, ~110 ms) é ampliada; o tremor fino fica como estava.
     janela=1 = amplia tudo (versão antiga)."""
@@ -135,11 +135,11 @@ def ampliar_f0(F0p, k, piso=60.0, janela=9):
         lento = torch.where(den > 0, num / den.clamp(min=1e-6), lmu)
     else:
         lento = lf
-    novo = lf + (k - 1.0) * (lento - lmu)
+    novo = lf + (k - 1.0) * (lento - lmu) + desloc_st * np.log(2) / 12      # desloc_st: sobe/desce a voz inteira
     return torch.where(v > 0, torch.exp(novo), F0p)
 
 
-def sintese_livre(m, ids, voz, vel=1.0, f0k=1.0, f0jan=9):
+def sintese_livre(m, ids, voz, vel=1.0, f0k=1.0, f0jan=9, f0st=0.0):
     """Síntese normal (durações e prosódia previstas) — igual à inferência do Kokoro."""
     with torch.no_grad():
         d, dur, t_en = preditor_texto(m, ids, voz)
@@ -147,7 +147,7 @@ def sintese_livre(m, ids, voz, vel=1.0, f0k=1.0, f0jan=9):
         a = alinhamento(di)
         en = d.transpose(-1, -2) @ a
         F0p, Np = m.predictor.F0Ntrain(en, voz[:, 128:])
-        if f0k != 1.0:
-            F0p = ampliar_f0(F0p, f0k, janela=f0jan)
+        if f0k != 1.0 or f0st != 0.0:
+            F0p = ampliar_f0(F0p, f0k, janela=f0jan, desloc_st=f0st)
         audio = m.decoder(t_en @ a, F0p, Np, voz[:, :128]).squeeze()
     return audio, di, F0p[0], Np[0]
