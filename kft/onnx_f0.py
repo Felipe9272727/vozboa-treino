@@ -17,6 +17,7 @@ def consumidores(g, nome):
 
 JANELA = 17
 DESLOC_ST = 0.0
+ENTRADAS = False
 
 
 def main(ent, sai, k):
@@ -34,8 +35,17 @@ def main(ent, sai, k):
     g.initializer.extend([cst("piso", 60.0), cst("k", k), cst("um", 1.0), cst("eps", 1e-6)])
     J = JANELA
     g.initializer.extend([numpy_helper.from_array(np.ones((1, 1, J), np.float32), P + "w"),
-                          numpy_helper.from_array(np.array([1, 1, -1], np.int64), P + "f3"), cst("km1", k - 1.0), cst("desl", DESLOC_ST * np.log(2) / 12)])
+                          numpy_helper.from_array(np.array([1, 1, -1], np.int64), P + "f3"), cst("um1", 1.0), cst("ln2_12", float(np.log(2) / 12))])
+    if ENTRADAS:   # k e semitons viram entradas do modelo (cada bloco/emoção escolhe os seus)
+        g.input.extend([helper.make_tensor_value_info(P + "k_in", TensorProto.FLOAT, [1]),
+                        helper.make_tensor_value_info(P + "st_in", TensorProto.FLOAT, [1])])
+        kn, stn = P + "k_in", P + "st_in"
+    else:
+        g.initializer.extend([cst("k_fixo", k), cst("st_fixo", DESLOC_ST)])
+        kn, stn = P + "k_fixo", P + "st_fixo"
     nos = [
+        helper.make_node("Sub", [kn, P + "um1"], [P + "km1"]),
+        helper.make_node("Mul", [stn, P + "ln2_12"], [P + "desl"]),
         helper.make_node("Greater", [alvo, P + "piso"], [P + "v"]),
         helper.make_node("Cast", [P + "v"], [P + "vf"], to=TensorProto.FLOAT),
         helper.make_node("Max", [alvo, P + "um"], [P + "f"]),
@@ -83,5 +93,8 @@ if __name__ == "__main__":
     if len(sys.argv) > 4:
         JANELA = int(sys.argv[4])
     if len(sys.argv) > 5:
-        DESLOC_ST = float(sys.argv[5])
+        if sys.argv[5] == "entradas":
+            ENTRADAS = True
+        else:
+            DESLOC_ST = float(sys.argv[5])
     main(sys.argv[1], sys.argv[2], float(sys.argv[3]))
