@@ -12,8 +12,8 @@ from juntar import juntar
 from qwen_tts import Qwen3TTSModel
 torch.set_num_threads(os.cpu_count())
 saida = sys.argv[1]; a = dict(x.split("=") for x in sys.argv[2:]); os.makedirs(saida, exist_ok=True)
-loc, clip, eq, alfa, temp = int(a.get("loc", 1)), a.get("clip", "ref"), float(a.get("eq", 0)), float(a.get("alfa", 1)), float(a.get("temp", 0.9))
-ids = list(json.load(open("refs_br/info.json"))); k = ids[loc]
+loc, clip, eq, alfa, temp = int(a.get("cloc", a.get("loc", 1))), a.get("clip", "ref"), float(a.get("eq", 0)), float(a.get("alfa", 1)), float(a.get("temp", 0.9))
+ids = list(json.load(open("refs_br/info.json"))); k = ids[loc]; tk = ids[int(a.get("tloc", loc))]
 if clip == "ref": wav, txt = f"refs_br/{k}.wav", open(f"refs_br/{k}.txt").read()
 else: wav, txt = f"humanos_br/humano_{k}/f{clip}.wav", open(f"humanos_br/humano_{k}/f{clip}.txt").read()
 def prateleira(x, sr, db, f0=3000.0):
@@ -27,6 +27,11 @@ if x.ndim > 1: x = x.mean(1)
 if eq: x = prateleira(x, sr, eq).astype(np.float32)
 m = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-Base", device_map="cpu", dtype=torch.float32)
 prompt = m.create_voice_clone_prompt(ref_audio=(x, sr), ref_text=txt)
+if tk != k:   # timbre de outro locutor (o preferido), prosódia/entonação deste trecho
+    y, s2 = sf.read(f"refs_br/{tk}.wav", dtype="float32")
+    if eq: y = prateleira(y, s2, eq).astype(np.float32)
+    et = m.create_voice_clone_prompt(ref_audio=(y, s2), x_vector_only_mode=True)[0].ref_spk_embedding
+    prompt[0].ref_spk_embedding = et / et.norm() * prompt[0].ref_spk_embedding.norm()
 if alfa < 1:
     outros = []
     for j in ids:
@@ -43,4 +48,4 @@ for i, t in enumerate(textos):
     w, sro = m.generate_voice_clone(text=t, language="Portuguese", voice_clone_prompt=prompt, do_sample=True, temperature=temp)
     sf.write(os.path.join(saida, f"f{i+1}.wav"), w[0], sro); wavs.append(w[0]); print("ok", i, flush=True)
 sf.write(os.path.join(saida, "todas.wav"), juntar(wavs, sro), sro)
-json.dump({"locutor": k, "clip": clip, "eq": eq, "alfa": alfa, "temp": temp}, open(os.path.join(saida, "cfg.json"), "w"))
+json.dump({"locutor": k, "timbre": tk, "clip": clip, "eq": eq, "alfa": alfa, "temp": temp}, open(os.path.join(saida, "cfg.json"), "w"))
