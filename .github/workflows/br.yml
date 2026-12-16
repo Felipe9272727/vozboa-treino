@@ -1,0 +1,123 @@
+name: br
+on: workflow_dispatch
+env:
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+jobs:
+  refs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy soundfile pyarrow pyworld
+      - run: python bake/refs_br.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: refs-br
+          path: |
+            refs_br/
+            humanos_br/
+  cb:
+    needs: refs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        c: ["ref:0", "ref:1", "ref:2", "ref:3", "mistura:0", "mistura:1", "mistura:2", "padrao:-",
+            "url:https://storage.googleapis.com/chatterbox-demo-samples/mtl-v3-single-language-prompts/pt-br/pt_br_m1.wav",
+            "url:https://storage.googleapis.com/chatterbox-demo-samples/mtl-v3-single-language-prompts/pt-br/pt_br_m2.wav"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: refs-br
+          path: .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: git clone -q --depth 1 https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-pt-br cbspace
+      - run: |
+          pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy==1.26.0 resampy==0.4.3 librosa==0.10.0 s3tokenizer transformers==4.46.3 diffusers==0.29.0 omegaconf==2.3.0 resemble-perth==1.0.1 silero-vad==5.1.2 conformer==0.3.2 safetensors huggingface_hub soundfile
+      - id: n
+        env:
+          C: ${{ matrix.c }}
+        run: |
+          M="${C%%:*}"; I="${C#*:}"; N="$M-$(basename "$I" .wav)"; echo "m=$M" >> $GITHUB_OUTPUT; echo "n=cb-$N" >> $GITHUB_OUTPUT
+          echo "$I" > ident.txt
+      - run: CB_DIR=$PWD/cbspace python bake/cb_br.py ${{ steps.n.outputs.m }} "$(cat ident.txt)" out/${{ steps.n.outputs.n }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b-${{ steps.n.outputs.n }}
+          path: out/
+  qwen:
+    needs: refs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        c: ["clonebr:0", "clonebr:1", "design:br1", "design:br2", "design:br3"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: refs-br
+          path: .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts
+      - id: n
+        env:
+          C: ${{ matrix.c }}
+        run: echo "m=${C%%:*}" >> $GITHUB_OUTPUT; echo "i=${C#*:}" >> $GITHUB_OUTPUT
+      - run: sed -i 's/^import os, sys, json, torch/import os, sys, json, torch/' bake/qwen_gerar.py && python bake/qwen_gerar.py ${{ steps.n.outputs.m }} ${{ steps.n.outputs.i }} out/qwen-${{ steps.n.outputs.m }}-${{ steps.n.outputs.i }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b-qwen-${{ steps.n.outputs.m }}-${{ steps.n.outputs.i }}
+          path: out/
+  ouvir:
+    needs: [refs, cb, qwen]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy faster-whisper phonemizer
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: b-*
+          path: sis
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: refs-br
+          path: .
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49837819122 -p 'c-*' -D r1 || true
+          for d in r1/*/*; do cp -r $d sis/r1-$(basename $d); done
+          cp -r bake/calib/kokoro_b1k18 sis/
+          cp -r humanos_br/* sis/
+          ls sis
+      - run: python bake/sotaque.py sis/* | tee sotaque.txt
+      - run: for d in sis/cb-* sis/qwen-*; do echo "== $d"; python bake/entender.py $d | tail -1; done | tee wer.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: br-ouvido
+          path: |
+            sotaque.json
+            sotaque.txt
+            wer.txt

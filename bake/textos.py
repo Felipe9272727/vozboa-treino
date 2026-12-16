@@ -17,3 +17,9 @@ DESCRICOES = {
     "d6": "Calm and friendly male voice, gentle warm timbre, neutral Brazilian Portuguese accent, audiobook narrator, steady rhythm.",
 }
 NARRADOR = "Calm, friendly and warm storytelling narration, clear and natural Brazilian Portuguese."
+
+DESCRICOES.update({
+    "br1": "Voz masculina adulta, brasileira, com sotaque paulistano bem marcado, de São Paulo, Brasil. Timbre de barítono quente e amigável, fala calma e clara, como um narrador de canal do YouTube contando uma história.",
+    "br2": "Homem brasileiro de uns trinta e cinco anos, sotaque carioca leve, do Rio de Janeiro. Voz grave, suave e acolhedora, ritmo tranquilo, narrador de histórias no YouTube. Português do Brasil, nunca de Portugal.",
+    "br3": "Narrador brasileiro, sotaque neutro do Brasil (como dublagem brasileira), voz masculina média-grave, simpática e calma, dicção perfeita, tom de conversa com o público.",
+})
