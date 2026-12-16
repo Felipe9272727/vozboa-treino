@@ -1,0 +1,24 @@
+name: ranking-locutores
+on: workflow_dispatch
+jobs:
+  rank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [{"id": 0, "arqs": "train-00000-of-00029.parquet,train-00016-of-00029.parquet"}, {"id": 1, "arqs": "train-00001-of-00029.parquet,train-00017-of-00029.parquet"}, {"id": 2, "arqs": "train-00002-of-00029.parquet,train-00018-of-00029.parquet"}, {"id": 3, "arqs": "train-00003-of-00029.parquet,train-00019-of-00029.parquet"}, {"id": 4, "arqs": "train-00004-of-00029.parquet,train-00020-of-00029.parquet"}, {"id": 5, "arqs": "train-00005-of-00029.parquet,train-00021-of-00029.parquet"}, {"id": 6, "arqs": "train-00006-of-00029.parquet,train-00022-of-00029.parquet"}, {"id": 7, "arqs": "train-00007-of-00029.parquet,train-00023-of-00029.parquet"}, {"id": 8, "arqs": "train-00008-of-00029.parquet,train-00024-of-00029.parquet"}, {"id": 9, "arqs": "train-00009-of-00029.parquet,train-00025-of-00029.parquet"}, {"id": 10, "arqs": "train-00010-of-00029.parquet,train-00026-of-00029.parquet"}, {"id": 11, "arqs": "train-00011-of-00029.parquet,train-00027-of-00029.parquet"}, {"id": 12, "arqs": "train-00012-of-00029.parquet,train-00028-of-00029.parquet"}, {"id": 13, "arqs": "train-00013-of-00029.parquet,dev-00000-of-00001.parquet"}, {"id": 14, "arqs": "train-00014-of-00029.parquet,test-00000-of-00001.parquet"}, {"id": 15, "arqs": "train-00015-of-00029.parquet"}]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg libsndfile1
+          pip install -q numpy scipy pyarrow pandas onnxruntime soundfile
+          curl -sSL -o utmos22_strong.onnx https://huggingface.co/OpenVoiceOS-Model-Exports/utmos-onnx/resolve/main/utmos22_strong.onnx
+      - run: python scripts/rank_locutores.py "${{ matrix.parte.arqs }}" rank_${{ matrix.parte.id }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rank-${{ matrix.parte.id }}
+          path: rank_${{ matrix.parte.id }}.json
