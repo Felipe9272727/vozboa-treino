@@ -15,6 +15,9 @@ def consumidores(g, nome):
     return [n for n in g.node if nome in n.input]
 
 
+JANELA = 17
+
+
 def main(ent, sai, k):
     m = onnx.load(ent)
     g = m.graph
@@ -28,6 +31,9 @@ def main(ent, sai, k):
     novo = P + "saida"
     cst = lambda nome, v: numpy_helper.from_array(np.array(v, np.float32), P + nome)
     g.initializer.extend([cst("piso", 60.0), cst("k", k), cst("um", 1.0), cst("eps", 1e-6)])
+    J = JANELA
+    g.initializer.extend([numpy_helper.from_array(np.ones((1, 1, J), np.float32), P + "w"),
+                          numpy_helper.from_array(np.array([1, 1, -1], np.int64), P + "f3"), cst("km1", k - 1.0)])
     nos = [
         helper.make_node("Greater", [alvo, P + "piso"], [P + "v"]),
         helper.make_node("Cast", [P + "v"], [P + "vf"], to=TensorProto.FLOAT),
@@ -38,9 +44,21 @@ def main(ent, sai, k):
         helper.make_node("ReduceSum", [P + "vf"], [P + "n"], keepdims=1),
         helper.make_node("Add", [P + "n", P + "eps"], [P + "n2"]),
         helper.make_node("Div", [P + "s", P + "n2"], [P + "lmu"]),
-        helper.make_node("Sub", [P + "lf", P + "lmu"], [P + "d"]),
-        helper.make_node("Mul", [P + "d", P + "k"], [P + "dk"]),
-        helper.make_node("Add", [P + "dk", P + "lmu"], [P + "l2"]),
+        # linha melódica lenta: média móvel dos pontos sonoros (Conv com pesos 1)
+        helper.make_node("Shape", [alvo], [P + "forma"]),
+        helper.make_node("Reshape", [P + "lfv", P + "f3"], [P + "lfv3"]),
+        helper.make_node("Reshape", [P + "vf", P + "f3"], [P + "vf3"]),
+        helper.make_node("Conv", [P + "lfv3", P + "w"], [P + "num3"], pads=[J // 2, J // 2]),
+        helper.make_node("Conv", [P + "vf3", P + "w"], [P + "den3"], pads=[J // 2, J // 2]),
+        helper.make_node("Reshape", [P + "num3", P + "forma"], [P + "num"]),
+        helper.make_node("Reshape", [P + "den3", P + "forma"], [P + "den"]),
+        helper.make_node("Max", [P + "den", P + "eps"], [P + "den2"]),
+        helper.make_node("Div", [P + "num", P + "den2"], [P + "lento0"]),
+        helper.make_node("Greater", [P + "den", P + "eps"], [P + "temden"]),
+        helper.make_node("Where", [P + "temden", P + "lento0", P + "lmu"], [P + "lento"]),
+        helper.make_node("Sub", [P + "lento", P + "lmu"], [P + "d"]),
+        helper.make_node("Mul", [P + "d", P + "km1"], [P + "dk"]),
+        helper.make_node("Add", [P + "lf", P + "dk"], [P + "l2"]),
         helper.make_node("Exp", [P + "l2"], [P + "f2"]),
         helper.make_node("Where", [P + "v", P + "f2", alvo], [novo]),
     ]
@@ -60,4 +78,6 @@ def main(ent, sai, k):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 4:
+        JANELA = int(sys.argv[4])
     main(sys.argv[1], sys.argv[2], float(sys.argv[3]))
