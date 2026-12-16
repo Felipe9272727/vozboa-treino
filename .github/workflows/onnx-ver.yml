@@ -1,0 +1,16 @@
+name: onnx-ver
+on: workflow_dispatch
+jobs:
+  ver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q onnx
+      - run: |
+          H=https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx
+          curl -sSL -o model.onnx $H/model.onnx; curl -sSL -o model_quantized.onnx $H/model_quantized.onnx
+          ls -l *.onnx
+          python kft/onnx_ver.py model.onnx | head -60
+          echo ======; python kft/onnx_ver.py model_quantized.onnx | head -60
