@@ -17,15 +17,18 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev ffmpeg
-      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper scipy
       - run: python bake/qwen_gerar.py design ${{ matrix.id }} out/qwen-design-${{ matrix.id }}
-      - run: python bake/entender.py out/qwen-design-${{ matrix.id }}
+      - continue-on-error: true
+        run: python bake/entender.py out/qwen-design-${{ matrix.id }}
       - run: mkdir -p ref && cp out/qwen-design-${{ matrix.id }}/ref.wav ref/${{ matrix.id }}.wav
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ref-${{ matrix.id }}
           path: ref/
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: c-qwen-design-${{ matrix.id }}
           path: out/
@@ -39,10 +42,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev ffmpeg
-      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper scipy
       - run: python bake/qwen_gerar.py custom ${{ matrix.id }} out/qwen-custom-${{ matrix.id }}
-      - run: python bake/entender.py out/qwen-custom-${{ matrix.id }}
+      - continue-on-error: true
+        run: python bake/entender.py out/qwen-custom-${{ matrix.id }}
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: c-qwen-custom-${{ matrix.id }}
           path: out/
@@ -62,10 +67,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev ffmpeg
-      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts faster-whisper scipy
       - run: python bake/qwen_gerar.py clone ${{ matrix.id }} out/qwen-clone-${{ matrix.id }}
-      - run: python bake/entender.py out/qwen-clone-${{ matrix.id }}
+      - continue-on-error: true
+        run: python bake/entender.py out/qwen-clone-${{ matrix.id }}
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: c-qwen-clone-${{ matrix.id }}
           path: out/
@@ -88,10 +95,12 @@ jobs:
       - run: git clone -q --depth 1 https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-pt-br cbspace
       - run: |
           pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q numpy==1.26.0 resampy==0.4.3 librosa==0.10.0 s3tokenizer transformers==4.46.3 diffusers==0.29.0 omegaconf==2.3.0 resemble-perth==1.0.1 silero-vad==5.1.2 conformer==0.3.2 safetensors huggingface_hub faster-whisper
+          pip install -q numpy==1.26.0 resampy==0.4.3 librosa==0.10.0 s3tokenizer transformers==4.46.3 diffusers==0.29.0 omegaconf==2.3.0 resemble-perth==1.0.1 silero-vad==5.1.2 conformer==0.3.2 safetensors huggingface_hub faster-whisper scipy
       - run: CB_DIR=$PWD/cbspace python bake/cb_gerar.py refs/${{ matrix.id }}.wav out/chatterbox-${{ matrix.id }}
-      - run: python bake/entender.py out/chatterbox-${{ matrix.id }}
+      - continue-on-error: true
+        run: python bake/entender.py out/chatterbox-${{ matrix.id }}
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: c-chatterbox-${{ matrix.id }}
           path: out/
@@ -108,6 +117,7 @@ jobs:
           merge-multiple: true
       - run: python bake/resumo.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: bakeoff-resumo
           path: tudo/RESUMO.txt
