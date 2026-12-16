@@ -6,8 +6,8 @@ on:
     inputs:
       rodada: {description: "número da rodada (1 = começa do Kokoro original)", default: "1"}
       rodadas: {description: "total de rodadas", default: "3"}
-      minutos: {description: "minutos de treino por máquina", default: "120"}
-      lr: {description: "taxa de aprendizado", default: "5e-5"}
+      minutos: {description: "minutos de treino por máquina", default: "100"}
+      lr: {description: "taxa de aprendizado", default: "1e-4"}
 permissions:
   contents: write
   actions: write
@@ -77,5 +77,5 @@ jobs:
           gh release create rodada-${{ inputs.rodada }} media.pt amostras.zip resumo.txt -R ${{ github.repository }} \
             -t "rodada ${{ inputs.rodada }}" -n "$(tail -5 resumo.txt)"
       - name: próxima rodada
-        if: inputs.rodada < inputs.rodadas
+        if: fromJSON(inputs.rodada) < fromJSON(inputs.rodadas)
         run: gh workflow run kokoro-treino.yml -R ${{ github.repository }} -f rodada=$(( ${{ inputs.rodada }} + 1 )) -f rodadas=${{ inputs.rodadas }} -f minutos=${{ inputs.minutos }} -f lr=${{ inputs.lr }}

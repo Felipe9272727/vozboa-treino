@@ -13,8 +13,8 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comum as C
 
-JANELA = 120              # quadros de 25 ms por passo no decodificador (3 s) — o decodificador é o que pesa
-ACUM = 8                  # falas por passo do otimizador
+JANELA = 96               # quadros de 25 ms por passo no decodificador (2,4 s) — o decodificador é o que pesa
+ACUM = 6                  # falas por passo do otimizador
 
 
 def stft_mag(x, n, h, w):
@@ -47,7 +47,7 @@ if __name__ == "__main__":
     dados, ponto, saida, minutos = a[1], a[2], a[3], float(a[4])
     semente = int(a[a.index("--semente") + 1]) if "--semente" in a else 0
     so_voz = int(a[a.index("--so-voz") + 1]) if "--so-voz" in a else 0
-    lr = float(a[a.index("--lr") + 1]) if "--lr" in a else 5e-5
+    lr = float(a[a.index("--lr") + 1]) if "--lr" in a else 1e-4
     torch.manual_seed(semente); random.seed(semente)
     torch.set_num_threads(os.cpu_count())
     D = torch.load(dados); itens = D["itens"]; rf0, na, nb = D["calibracao"]
@@ -83,7 +83,7 @@ if __name__ == "__main__":
             l_n = F.smooth_l1_loss(Np, n)
             perda = 5 * l_mel + l_stft + l_dur + l_f0 + l_n
             (perda / ACUM).backward()
-            perdas += np.array([l_mel.item(), l_stft.item(), l_dur.item(), float(l_f0), l_n.item()]) / ACUM
+            perdas += np.array([l_mel.item(), l_stft.item(), l_dur.item(), l_f0.item(), l_n.item()]) / ACUM
         torch.nn.utils.clip_grad_norm_(params + [voz], 5.0)
         opt_voz.step()
         if not so_vetor:

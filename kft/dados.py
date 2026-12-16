@@ -22,7 +22,7 @@ LOCUTOR = 10107
 
 def calibrar(m, voc, voz, frases):
     """Confere se F0/N medidos aqui estão na mesma escala que o preditor do Kokoro usa."""
-    pf, pn, mf, mn = [], [], [], []
+    pf, pn, mf, mn, rr = [], [], [], [], []
     for t in frases:
         ids = C.tokens(fonemas(t), voc)
         y, di, F0p, Np = C.sintese_livre(m, ids, voz)
@@ -30,11 +30,18 @@ def calibrar(m, voc, voz, frases):
         f0 = C.ajustar(C.altura_F0(y.numpy()), 2 * T); n = C.ajustar(C.energia_N(y.numpy()), 2 * T)
         v = (f0 > 0) & (F0p > 50)
         pf += F0p[v].tolist(); mf += f0[v].tolist(); pn += Np.tolist(); mn += n.tolist()
+        rr.append(rms_fala(y.numpy()))
     pf, mf, pn, mn = map(np.array, (pf, mf, pn, mn))
     a, b = np.polyfit(mn, pn, 1)
     print(f"calibração F0: preditor/medido mediana {np.median(pf / mf):.3f}; N: preditor ~ {a:.3f}*medido + {b:.3f} "
-          f"(corr {np.corrcoef(mn, pn)[0, 1]:.3f})", flush=True)
-    return float(np.median(pf / mf)), float(a), float(b)
+          f"(corr {np.corrcoef(mn, pn)[0, 1]:.3f}); volume típico do Kokoro (RMS da fala) {np.median(rr):.4f}", flush=True)
+    return float(np.median(pf / mf)), float(a), float(b), float(np.median(rr))
+
+
+def rms_fala(x):
+    h = 600; n = len(x) // h
+    r = np.sqrt((np.asarray(x[:n * h]).reshape(n, h) ** 2).mean(1))
+    return float(np.sqrt((r[r > r.max() * 0.03] ** 2).mean()))
 
 
 def fronteiras(y_regua, di, x_real):
@@ -87,7 +94,7 @@ if __name__ == "__main__":
             x, sr = sf.read(io.BytesIO(t["audio"][i].as_py()["bytes"]), dtype="float32")
             if x.ndim > 1: x = x.mean(1)
             if sr != C.SR: x = resample_poly(x, C.SR, sr).astype(np.float32)
-            x = x / (np.abs(x).max() + 1e-9) * 0.9
+            x = np.clip(x * (cal[3] / (rms_fala(x) + 1e-9)), -1, 1)      # mesmo volume que o Kokoro gera
             ps = fonemas(tr)
             ids = C.tokens(ps, voc)
             if ids.shape[1] > 510 or ids.shape[1] < 8:
@@ -104,6 +111,6 @@ if __name__ == "__main__":
                               wav=torch.from_numpy((x * 32767).astype(np.int16)), texto=tr, custo=float(custo)))
             if len(itens) % 50 == 0:
                 print(f"{len(itens)} falas prontas, {rec} recusadas, {time.time() - t0:.0f}s", flush=True)
-    torch.save(dict(itens=itens, calibracao=cal), saida)
+    torch.save(dict(itens=itens, calibracao=cal[:3], rms=cal[3]), saida)
     h = sum(len(it["wav"]) for it in itens) / C.SR / 3600
     print(f"parte {k}: {len(itens)} falas, {h:.2f} h, {rec} recusadas, {time.time() - t0:.0f}s")
