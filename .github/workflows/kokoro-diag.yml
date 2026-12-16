@@ -1,0 +1,22 @@
+name: kokoro-diag
+on:
+  workflow_dispatch:
+    inputs:
+      rodada: {default: "1"}
+      run_maquinas: {description: "run com os artefatos das máquinas", default: ""}
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: bash kft/ambiente.sh
+      - name: pesos
+        run: |
+          gh release download rodada-${{ inputs.rodada }} -R ${{ github.repository }} -p media.pt
+          if [ -n "${{ inputs.run_maquinas }}" ]; then gh run download ${{ inputs.run_maquinas }} -R ${{ github.repository }} -n maquina-3 -D m3 && cp m3/maquina-3.pt .; fi
+      - run: python -u kft/diag.py diag media.pt $(ls maquina-3.pt 2>/dev/null)
+      - uses: actions/upload-artifact@v4
+        with: {name: diag, path: diag/, retention-days: 5}
