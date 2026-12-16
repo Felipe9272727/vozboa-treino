@@ -1,6 +1,12 @@
 """Ouvido 2: TTSDS2 (MIT, multilíngue) — quão perto da fala humana real cada sistema está (0-100 por fator)."""
 import os, sys, glob, json
 import torch, torchaudio
+import huggingface_hub as _hh
+_orig_dl = _hh.hf_hub_download
+def _dl(*a, use_auth_token=None, **k):
+    if use_auth_token and 'token' not in k: k['token'] = use_auth_token
+    return _orig_dl(*a, **k)
+_hh.hf_hub_download = _dl
 # s3prl (dependência do TTSDS) chama APIs antigas do torchaudio/torch: remendos inofensivos
 if not hasattr(torchaudio, 'set_audio_backend'): torchaudio.set_audio_backend = lambda *a, **k: None
 if not hasattr(torchaudio, 'get_audio_backend'): torchaudio.get_audio_backend = lambda: 'sox_io'
