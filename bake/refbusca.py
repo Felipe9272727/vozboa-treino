@@ -24,11 +24,15 @@ def alvos(t): return [norm(w) for w in t.split() if any(c.isupper() for c in w) 
 def norm(w):
     w = unicodedata.normalize("NFD", w.lower()); return re.sub(r"[^a-z0-9]", "", "".join(c for c in w if unicodedata.category(c) != "Mn"))
 def texto(t): return t if a.get("maiusc") == "1" else t.capitalize() if False else " ".join(w if not (w.isupper() and len(norm(w)) > 1) else w.lower() for w in t.split()).replace(" ele ", " Ele ")
-torch.manual_seed(int(a.get("seed", 1)))
-dm = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign", device_map="cpu", dtype=torch.float32)
-rw, rsr = dm.generate_voice_design(text=REF, language="Portuguese", instruct=DESC[a["desc"]])
-del dm; gc.collect()
-ref = np.asarray(rw[0], np.float32); sf.write(os.path.join(saida, "ref.wav"), ref, rsr)
+if a.get("ref"):   # linha de base: referência já aprovada (texto do qw6)
+    REF = "E aí, pessoal! Hoje eu trouxe uma história que, olha... vocês não vão acreditar. Começou de um jeito simples, mas terminou de um jeito que ninguém esperava."
+    ref, rsr = sf.read(os.path.join(AQ, "refs_exp", a["ref"] + ".wav"), dtype="float32"); a.setdefault("desc", "base")
+else:
+    torch.manual_seed(int(a.get("seed", 1)))
+    dm = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign", device_map="cpu", dtype=torch.float32)
+    rw, rsr = dm.generate_voice_design(text=REF, language="Portuguese", instruct=DESC[a["desc"]])
+    del dm; gc.collect()
+    ref = np.asarray(rw[0], np.float32); sf.write(os.path.join(saida, "ref.wav"), ref, rsr)
 m = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-Base", device_map="cpu", dtype=torch.float32)
 ids = list(json.load(open(os.path.join(AQ, "refs_br/info.json")))); k = ids[1]
 x, sr = sf.read(f"{AQ}/refs_br/{k}.wav", dtype="float32"); x = x.mean(1) if x.ndim > 1 else x
