@@ -1,0 +1,36 @@
+name: teste-velocidade-treino
+on: workflow_dispatch
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ambiente
+        run: bash .github/actions-setup.sh
+      - name: dados (40 falas do locutor 4067, CML dev)
+        run: python scripts/prep_dados.py dev-00000-of-00001.parquet 4067 dados 40
+      - name: config
+        run: |
+          python scripts/config_treino.py kikiri/configs/config_german_ft.yml cfg.yml \
+            log_dir=logs/teste batch_size=2 epochs_1st=1 epochs_2nd=1 log_interval=1 max_len=200 \
+            pretrained_model=../training/kokoro_base.pth \
+            data_params.train_data=$PWD/dados/train_list.txt data_params.val_data=$PWD/dados/val_list.txt \
+            data_params.root_path=$PWD/dados/wavs data_params.OOD_data=$PWD/dados/OOD_texts.txt \
+            data_params.num_workers=2 data_params.min_length=20 loss_params.joint_epoch=0
+      - name: estágio 1 (tempo por passo)
+        working-directory: kikiri/StyleTTS2
+        run: timeout 35m python -u train_first.py --config_path ../../cfg.yml 2>&1 | tee ../../log1.txt | tail -40 || true
+      - name: estágio 2 (tempo por passo)
+        working-directory: kikiri/StyleTTS2
+        run: timeout 35m python -u train_second.py --config_path ../../cfg.yml 2>&1 | tee ../../log2.txt | tail -40 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-teste
+          path: |
+            log1.txt
+            log2.txt
