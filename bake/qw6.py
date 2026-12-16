@@ -46,6 +46,6 @@ wavs = []
 textos = json.load(open(os.path.join(AQ, "canal_textos.json"))) if a.get("canal") else FRASES
 for i, t in enumerate(textos):
     torch.manual_seed(1234)
-    w, so = m.generate_voice_clone(text=t, language="Portuguese", voice_clone_prompt=prompt)
+    w, so = m.generate_voice_clone(text=t, language="Portuguese", voice_clone_prompt=prompt, do_sample=True, temperature=float(a.get("temp", 0.9)), top_p=float(a.get("top_p", 1.0)))
     sf.write(os.path.join(saida, f"f{i+1}.wav"), w[0], so); wavs.append(w[0]); print("ok", i, flush=True)
 sf.write(os.path.join(saida, "todas.wav"), juntar(wavs, so), so)
