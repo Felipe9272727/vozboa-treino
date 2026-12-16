@@ -18,21 +18,10 @@ def consumidores(g, nome):
 def main(ent, sai, k):
     m = onnx.load(ent)
     g = m.graph
-    convs = [n for n in g.node if "F0_proj" in n.name]
-    print("nós F0_proj:", [(n.name, n.op_type) for n in convs])
-    conv = [n for n in convs if n.op_type in ("Conv", "ConvInteger", "Add")][-1] if convs else None
-    if conv is None:
-        raise SystemExit("não achei F0_proj")
-    alvo = conv.output[0]
-    # pula Squeeze/Reshape/DequantizeLinear logo depois da projeção
-    for _ in range(4):
-        cs = consumidores(g, alvo)
-        if len(cs) == 1 and cs[0].op_type in ("Squeeze", "Reshape", "DequantizeLinear", "Add") and "F0_proj" in (cs[0].name + "F0_proj"):
-            if cs[0].op_type == "Add" and "F0_proj" not in cs[0].name:
-                break
-            alvo = cs[0].output[0]
-        else:
-            break
+    alvo = "/encoder/Reshape_output_0"                  # curva de F0 que entra no decodificador (fp32 e quantizado)
+    prod = [n for n in g.node if alvo in n.output][0]
+    sq = [n for n in g.node if prod.input[0] in n.output][0]
+    assert prod.op_type == "Reshape" and sq.op_type == "Squeeze" and "F0_proj" in sq.input[0], (prod, sq)
     usos = consumidores(g, alvo)
     print("tensor F0:", alvo, "-> consumido por", [(n.name, n.op_type) for n in usos])
     P = "vozboa_f0_"

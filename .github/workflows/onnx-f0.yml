@@ -1,0 +1,26 @@
+name: onnx-f0
+on:
+  workflow_dispatch:
+    inputs:
+      k: {default: "2.0"}
+      pack: {default: "busca-2"}
+permissions:
+  contents: write
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: bash kft/ambiente.sh && bash kft/vozes.sh && pip install -q onnx
+      - run: |
+          H=https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx
+          curl -sSL -o model.onnx $H/model.onnx; curl -sSL -o model_quantized.onnx $H/model_quantized.onnx
+          gh release download ${{ inputs.pack }} -R ${{ github.repository }} -p pack.bin
+          python kft/onnx_f0.py model.onnx model_f0k${{ inputs.k }}.onnx ${{ inputs.k }}
+          python kft/onnx_f0.py model_quantized.onnx model_quantized_f0k${{ inputs.k }}.onnx ${{ inputs.k }}
+          for f in model.onnx model_f0k${{ inputs.k }}.onnx model_quantized.onnx model_quantized_f0k${{ inputs.k }}.onnx; do python -u kft/onnx_teste.py $f pack.bin; done
+          gh release view onnx-f0 -R ${{ github.repository }} >/dev/null 2>&1 || gh release create onnx-f0 -R ${{ github.repository }} -t "Kokoro ONNX com melodia ampliada" -n "Kokoro-82M ONNX (Apache 2.0, onnx-community) com a curva de F0 ampliada em semitons (kft/onnx_f0.py)."
+          gh release upload onnx-f0 model_quantized_f0k${{ inputs.k }}.onnx model_f0k${{ inputs.k }}.onnx -R ${{ github.repository }} --clobber
