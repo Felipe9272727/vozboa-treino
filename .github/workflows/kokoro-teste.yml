@@ -1,0 +1,25 @@
+name: kokoro-teste
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ambiente
+        run: bash kft/ambiente.sh
+      - name: dados (1 grupo do 10107)
+        run: python -u kft/dados.py 0 70 dados0.pt
+      - name: treino (12 min)
+        run: python -u kft/treino.py dados0.pt base maquina0.pt 12 --so-voz 5
+      - name: média + amostras
+        run: mkdir -p rodada && mv maquina0.pt rodada/ && python -u kft/media.py rodada base media.pt amostras
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amostras-teste
+          path: amostras/
