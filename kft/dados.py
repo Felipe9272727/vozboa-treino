@@ -49,6 +49,8 @@ def fronteiras(y_regua, di, x_real):
     A = al.mfcc(al.para16k(np.asarray(y_regua, np.float64), C.SR))
     B = al.mfcc(al.para16k(np.asarray(x_real, np.float64), C.SR))
     caminho, custo = al.dtw(A, B)
+    if caminho is None:                         # durações incompatíveis (>2x): fala descartada
+        return None, 9.9
     mapa = np.zeros(len(A))
     for i, j in caminho:
         mapa[i] = j if mapa[i] == 0 else min(mapa[i], j)
@@ -103,7 +105,7 @@ if __name__ == "__main__":
             T = len(x) // C.QUADRO
             x = x[:T * C.QUADRO]
             t_real, custo = fronteiras(y, di, x)
-            d = duracoes(t_real, T)
+            d = duracoes(t_real, T) if t_real is not None else None
             if d is None or custo > 0.6:
                 rec += 1; continue
             f0 = C.ajustar(C.altura_F0(x), 2 * T); n = C.ajustar(C.energia_N(x), 2 * T)
