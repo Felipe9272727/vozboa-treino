@@ -119,16 +119,27 @@ def sintese_forcada(m, ids, dur_int, f0, n, voz, janela=None):
     return audio, dur_prev[0], F0p[0], Np[0]
 
 
-def ampliar_f0(F0p, k, piso=60.0):
-    """Amplia a melodia em semitons em torno da média (geométrica) dos trechos sonoros: k=1.4 -> 40% mais extensão."""
-    v = F0p > piso
+def ampliar_f0(F0p, k, piso=60.0, janela=9):
+    """Amplia a melodia em semitons em torno da média geométrica dos trechos sonoros. Só a linha melódica LENTA
+    (média móvel de `janela` pontos de 12,5 ms, ~110 ms) é ampliada; o tremor fino fica como estava.
+    janela=1 = amplia tudo (versão antiga)."""
+    v = (F0p > piso).float()
     if v.sum() < 3:
         return F0p
-    mu = torch.exp(torch.log(F0p[v]).mean())
-    return torch.where(v, mu * (F0p.clamp(min=1) / mu) ** k, F0p)
+    lf = torch.log(F0p.clamp(min=1.0))
+    lmu = (lf * v).sum() / v.sum()
+    if janela > 1:
+        w = torch.ones(1, 1, janela)
+        num = torch.nn.functional.conv1d((lf * v).reshape(1, 1, -1), w, padding=janela // 2).reshape(lf.shape)
+        den = torch.nn.functional.conv1d(v.reshape(1, 1, -1), w, padding=janela // 2).reshape(lf.shape)
+        lento = torch.where(den > 0, num / den.clamp(min=1e-6), lmu)
+    else:
+        lento = lf
+    novo = lf + (k - 1.0) * (lento - lmu)
+    return torch.where(v > 0, torch.exp(novo), F0p)
 
 
-def sintese_livre(m, ids, voz, vel=1.0, f0k=1.0):
+def sintese_livre(m, ids, voz, vel=1.0, f0k=1.0, f0jan=9):
     """Síntese normal (durações e prosódia previstas) — igual à inferência do Kokoro."""
     with torch.no_grad():
         d, dur, t_en = preditor_texto(m, ids, voz)
@@ -137,6 +148,6 @@ def sintese_livre(m, ids, voz, vel=1.0, f0k=1.0):
         en = d.transpose(-1, -2) @ a
         F0p, Np = m.predictor.F0Ntrain(en, voz[:, 128:])
         if f0k != 1.0:
-            F0p = ampliar_f0(F0p, f0k)
+            F0p = ampliar_f0(F0p, f0k, janela=f0jan)
         audio = m.decoder(t_en @ a, F0p, Np, voz[:, :128]).squeeze()
     return audio, di, F0p[0], Np[0]
