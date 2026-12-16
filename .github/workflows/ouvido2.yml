@@ -14,8 +14,8 @@ jobs:
           python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg sox automake autoconf unzip gfortran libtool
       - run: |
-          pip install -q "torch==2.10.*" "torchaudio==2.10.*" --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "numpy<2" "torch==2.10.*" "torchaudio==2.10.*" ttsds pyworld "pyarrow<18" soundfile
+          pip install -q "torch==2.8.0" "torchaudio==2.8.0" --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "numpy<2" "torch==2.8.0" "torchaudio==2.8.0" ttsds pyworld "pyarrow<18" soundfile
       - run: python bake/humanos.py
       - env:
           GH_TOKEN: ${{ github.token }}
