@@ -1,0 +1,71 @@
+name: qw6
+on:
+  workflow_dispatch:
+    inputs:
+      refs_run: {description: "run com refs-br", default: "49846984324"}
+      lista:
+        description: "variantes (args do qw4.py separados por ;)"
+        default: "desc=v1 seed=1;desc=v1 seed=2;desc=v2 seed=1;desc=v2 seed=2;desc=v3 seed=1;desc=v3 seed=2;desc=v4 seed=1;desc=v4 seed=2"
+env:
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.m.outputs.m }}
+    steps:
+      - id: m
+        env:
+          L: ${{ inputs.lista }}
+        run: echo "m=$(python3 -c "import json,os;print(json.dumps([x.strip() for x in os.environ['L'].split(';') if x.strip()]))")" >> $GITHUB_OUTPUT
+  gerar:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ${{ fromJson(needs.prep.outputs.m) }}
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.refs_run }} -n refs-br -D .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq sox libsox-dev
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q qwen-tts scipy
+      - id: n
+        env:
+          V: ${{ matrix.v }}
+        run: echo "n=qw-$(echo "$V" | tr ' =' '_-')" >> $GITHUB_OUTPUT
+      - run: python bake/qw6.py out/${{ steps.n.outputs.n }} ${{ matrix.v }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b-${{ steps.n.outputs.n }}
+          path: out/
+  ouvir:
+    needs: gerar
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy faster-whisper
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: b-*
+          path: sis
+          merge-multiple: true
+      - run: python bake/sotaque2.py sis/* | tee sotaque.txt
+      - run: for d in sis/*; do echo "$(python bake/entender.py $d | tail -1) $(basename $d)"; done | tee wer.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qw6-ouvido
+          path: |
+            sotaque.txt
+            wer.txt
