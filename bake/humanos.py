@@ -10,10 +10,8 @@ for nome in ["dev-00000-of-00001.parquet", "test-00000-of-00001.parquet"]:
     for r in t:
         if 3 <= r["duration"] <= 12 and r["levenshtein"] >= 0.9:
             falas[r["client_id"]].append(r["audio"]["bytes"])
-def f0_mediana(x, sr):
-    import pyworld as pw
-    f0, _ = pw.dio(x.astype(np.float64), sr, frame_period=10); f0 = f0[f0 > 0]
-    return float(np.median(f0)) if len(f0) else 0
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from f0simples import f0_mediana
 masc = []
 for c, L in falas.items():
     if len(L) < 10: continue

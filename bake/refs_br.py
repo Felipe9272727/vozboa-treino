@@ -1,8 +1,9 @@
 """Extrai referências brasileiras reais (CML-TTS, CC BY 4.0): locutores masculinos, falas limpas de 6-11 s.
 Gera refs_br/<id>.wav + refs_br/<id>.txt (transcrição) para os N locutores com mais material,
 e humanos_br/<id>/f*.wav (5 falas) para calibrar o ouvido."""
-import io, os, json, numpy as np, soundfile as sf, pyarrow.parquet as pq, urllib.request, pyworld as pw
+import io, os, json, numpy as np, soundfile as sf, pyarrow.parquet as pq, urllib.request
 from collections import defaultdict
+import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 B = "https://huggingface.co/datasets/freds0/cml_tts_dataset_portuguese/resolve/main/data/"
 falas = defaultdict(list)
 for nome in ["dev-00000-of-00001.parquet", "test-00000-of-00001.parquet"]:
@@ -10,9 +11,7 @@ for nome in ["dev-00000-of-00001.parquet", "test-00000-of-00001.parquet"]:
     for r in pq.read_table(nome, columns=["duration", "levenshtein", "client_id", "transcript", "audio"]).to_pylist():
         if 3 <= r["duration"] <= 12 and r["levenshtein"] >= 0.95:
             falas[r["client_id"]].append(r)
-def f0m(x, sr):
-    f0, _ = pw.dio(np.asarray(x, np.float64), sr, frame_period=10); f0 = f0[f0 > 0]
-    return float(np.median(f0)) if len(f0) else 0
+from f0simples import f0_mediana as f0m
 masc = []
 for c, L in falas.items():
     if len(L) < 8: continue
