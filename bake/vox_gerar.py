@@ -14,6 +14,10 @@ ESTILOS = {
 }
 # 1) corta a referência
 from faster_whisper import WhisperModel
+if a.get("reftempo"):
+    import subprocess
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", refw, "-af", f"atempo={a['reftempo']}", "/tmp/ref_lenta.wav"], check=True)
+    refw = "/tmp/ref_lenta.wav"
 x, sr = sf.read(refw, dtype="float32"); x = x.mean(1) if x.ndim > 1 else x
 from scipy.signal import resample_poly
 from math import gcd
