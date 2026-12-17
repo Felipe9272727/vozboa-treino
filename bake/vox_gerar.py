@@ -31,7 +31,8 @@ m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, optimize=Fals
 textos = json.load(open(os.path.join(AQ, "texto_neutro_enfase.json" if a.get("enfase") else "texto_neutro.json")))
 texto = " ".join(textos)
 modo = a.get("modo", "estilo")
-kw = dict(cfg_value=float(a.get("cfg", 2.0)), inference_timesteps=int(a.get("passos", 10)), seed=int(a.get("seed", 1)))
+kw = dict(cfg_value=float(a.get("cfg", 2.0)), inference_timesteps=int(a.get("passos", 10)))
+torch.manual_seed(int(a.get("seed", 1))); np.random.seed(int(a.get("seed", 1)))
 rp = os.path.join(saida, "ref.wav")
 if modo == "estilo":
     w = m.generate(text=ESTILOS[a.get("estilo", "yt")] + texto, reference_wav_path=rp, **kw)
