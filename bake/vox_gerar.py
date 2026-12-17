@@ -34,7 +34,7 @@ del wm
 # 2) gera
 from voxcpm import VoxCPM
 m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, optimize=False, device="cpu")
-base = "canal_textos" if a.get("canal") else "texto_neutro"
+base = ("canal_textos_dir" if a.get("dir") else "canal_textos") if a.get("canal") else "texto_neutro"
 textos = json.load(open(os.path.join(AQ, base + ("_enfase" if a.get("enfase") else "") + ".json")))
 PRONS = {"a": {"IAs": "iás"}, "b": {"IAs": "i-ás"}, "c": {"IAs": "IAs"}, "d": {"IAs": "ia's"}}
 PRON = {"HQ": "agá quê", "roxo": "rocho", "Roxo": "Rocho"} | PRONS[a.get("pron", "b")]
