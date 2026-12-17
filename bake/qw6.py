@@ -15,11 +15,21 @@ DESC = {
  "v3": "Locutor brasileiro jovem e carismático, voz média-grave, fala de forma espontânea e expressiva, sobe e desce a entonação com naturalidade, como um youtuber brasileiro de histórias e mistérios.",
  "v4": "Voz masculina brasileira calma e amigável, mas bem expressiva, varia o tom, destaca as palavras com naturalidade, como um apresentador brasileiro de podcast narrativo.",
  "v5": "Contador de histórias brasileiro animado, homem adulto de voz média, entonação muito variada e musical, sobe o tom nas perguntas, desce nos suspenses, dá ênfase e faz pausas dramáticas. Português do Brasil, sotaque paulistano.",
+ "y1": "Youtuber brasileiro de games, homem adulto de voz média, fala direto com o público de forma descontraída e animada, como se estivesse conversando com os amigos, sorriso na voz, ritmo dinâmico e energia na medida. Português do Brasil, sotaque paulista.",
+ "y2": "Homem brasileiro youtuber de curiosidades, voz média e amigável, conversa com a câmera de um jeito natural e empolgado, nada de locução de documentário: espontâneo, com ênfases fortes nas palavras importantes e reações na voz. Português do Brasil.",
+ "y3": "Criador de conteúdo brasileiro contando uma história engraçada e surpreendente para a galera, voz masculina média, descontraído, carismático, entonação de conversa, acelera e desacelera, ri na voz de leve. Português brasileiro, sotaque neutro.",
+ "y4": "Voz masculina brasileira calma e amigável de youtuber, conversando com o público como um amigo, natural e envolvente, destaca as palavras com naturalidade, sem tom de narrador de documentário. Português do Brasil.",
  "v6": "Youtuber brasileiro narrando um vídeo de mistério para milhões de pessoas: voz masculina amigável e envolvente, muita variação de tom, energia na medida, fala como se estivesse conversando com o público. Português brasileiro.",
 }
 REF = "E aí, pessoal! Hoje eu trouxe uma história que, olha... vocês não vão acreditar. Começou de um jeito simples, mas terminou de um jeito que ninguém esperava."
 eq, alfa = float(a.get("eq", 10)), float(a.get("alfa", 0.5))
 # 1) referência expressiva sintética (ou uma já aprovada, ref=<nome> em bake/refs_exp)
+REF_Y = "E aí, galera! Bora pro vídeo de hoje, porque esse aqui tá INSANO. Sério, vocês não vão acreditar no que aconteceu."
+if a.get("desc", "").startswith("y"):
+    REF = REF_Y
+REF_ENF = "Olha só: eram TRÊS amigos, e NENHUM deles sabia a verdade. No FIM, foi o mais QUIETO que resolveu TUDO."
+if a.get("ref", "").startswith("enf_"):
+    REF = REF_ENF
 if a.get("ref"):
     r0, rsr = sf.read(os.path.join(AQ, "refs_exp", a["ref"] + ".wav"), dtype="float32"); rw = [r0]
 else:
@@ -30,6 +40,12 @@ else:
 if float(a.get("refeq", 0)):
     rw = [prateleira(np.asarray(rw[0], np.float32), rsr, float(a["refeq"])).astype(np.float32)]
 sf.write(os.path.join(saida, "ref_expressiva.wav"), rw[0], rsr)
+if a.get("refhz"):   # descarta cedo referências fora da faixa de altura (a referência arrasta a altura da voz)
+    from f0simples import f0_mediana
+    lo, hi = map(float, a["refhz"].split("-")); hz = f0_mediana(np.asarray(rw[0], np.float32), rsr)
+    print("altura da referência", hz, flush=True)
+    if not lo <= hz <= hi:
+        open(os.path.join(saida, "DESCARTADA.txt"), "w").write(f"{hz:.1f} Hz fora de {lo}-{hi}\n"); sys.exit(0)
 # 2) clone: ICL da referência expressiva + timbre da mistura preferida
 m = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-Base", device_map="cpu", dtype=torch.float32)
 ids = list(json.load(open(os.path.join(AQ, "refs_br/info.json")))); k = ids[1]
@@ -43,7 +59,8 @@ e = alfa * e0 + (1 - alfa) * torch.stack(outros).mean(0); e = e / e.norm() * e0.
 prompt = m.create_voice_clone_prompt(ref_audio=(rw[0], rsr), ref_text=REF)
 prompt[0].ref_spk_embedding = e
 wavs = []
-textos = json.load(open(os.path.join(AQ, "canal_textos.json"))) if a.get("canal") else FRASES
+textos = (json.load(open(os.path.join(AQ, "canal_textos_enfase.json" if a.get("enfase") else "canal_textos.json"))) if a.get("canal")
+          else json.load(open(os.path.join(AQ, "texto_neutro_enfase.json" if a.get("enfase") else "texto_neutro.json"))) if a.get("neutro") else FRASES)
 if a.get("continuo"):
     textos = [" ".join(t.strip() for t in textos)]
 if a.get("faixa"):
