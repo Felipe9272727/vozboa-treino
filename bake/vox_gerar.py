@@ -32,7 +32,8 @@ from voxcpm import VoxCPM
 m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, optimize=False, device="cpu")
 base = "canal_textos" if a.get("canal") else "texto_neutro"
 textos = json.load(open(os.path.join(AQ, base + ("_enfase" if a.get("enfase") else "") + ".json")))
-PRON = {"IAs": "iás", "HQ": "agá quê"}
+PRONS = {"a": {"IAs": "iás"}, "b": {"IAs": "i-ás"}, "c": {"IAs": "IAs"}, "d": {"IAs": "ia's"}}
+PRON = {"HQ": "agá quê", "roxo": "rocho", "Roxo": "Rocho"} | PRONS[a.get("pron", "b")]
 for k_, v_ in PRON.items(): textos = [re.sub(rf"\b{k_}\b", v_, x) for x in textos]
 texto = " ".join(textos)
 modo = a.get("modo", "estilo")
