@@ -30,7 +30,10 @@ del wm
 # 2) gera
 from voxcpm import VoxCPM
 m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, optimize=False, device="cpu")
-textos = json.load(open(os.path.join(AQ, "texto_neutro_enfase.json" if a.get("enfase") else "texto_neutro.json")))
+base = "canal_textos" if a.get("canal") else "texto_neutro"
+textos = json.load(open(os.path.join(AQ, base + ("_enfase" if a.get("enfase") else "") + ".json")))
+PRON = {"IAs": "iás", "HQ": "agá quê"}
+for k_, v_ in PRON.items(): textos = [re.sub(rf"\b{k_}\b", v_, x) for x in textos]
 texto = " ".join(textos)
 modo = a.get("modo", "estilo")
 kw = dict(cfg_value=float(a.get("cfg", 2.0)), inference_timesteps=int(a.get("passos", 10)))

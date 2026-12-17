@@ -11,6 +11,9 @@ on:
       ref_art:
         description: "nome do artefato (pasta com todas.wav)"
         required: true
+      texto:
+        description: "texto de referência da avaliação"
+        default: "texto_neutro.json"
 permissions:
   actions: read
   contents: read
@@ -68,7 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download ${{ github.run_id }} -p 'vox-*' -D sis
       - run: mkdir -p todos && for d in sis/*/*/; do ln -s "$PWD/$d" "todos/$(basename $d)"; done; python bake/sotaque2.py todos/* | tee sotaque.txt
-      - run: python bake/avaliar_continuo.py bake/texto_neutro.json todos/*/ | tee avaliacao.txt
+      - run: python bake/avaliar_continuo.py bake/${{ inputs.texto }} todos/*/ | tee avaliacao.txt
       - uses: actions/upload-artifact@v4
         with:
           name: vox-resumo
