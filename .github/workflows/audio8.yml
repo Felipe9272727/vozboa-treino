@@ -1,0 +1,80 @@
+name: audio8
+on:
+  workflow_dispatch:
+    inputs:
+      lista:
+        description: "variantes (args do vox_gerar.py separados por ;)"
+        required: true
+      ref_run:
+        description: "run com o artefato da voz de referência"
+        required: true
+      ref_art:
+        description: "nome do artefato (pasta com todas.wav)"
+        required: true
+      texto:
+        description: "texto de referência da avaliação"
+        default: "texto_neutro.json"
+permissions:
+  actions: read
+  contents: read
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.m.outputs.m }}
+    steps:
+      - id: m
+        env:
+          L: ${{ inputs.lista }}
+        run: echo "m=$(python3 -c "import json,os;print(json.dumps([x.strip() for x in os.environ['L'].split(';') if x.strip()]))")" >> $GITHUB_OUTPUT
+  gerar:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ${{ fromJson(needs.prep.outputs.m) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get install -y -qq ffmpeg
+      - run: pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu && pip install -q "transformers==4.57.3" "torch==2.8.0" "torchaudio==2.8.0" safetensors accelerate faster-whisper soundfile scipy
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ inputs.ref_run }} -n ${{ inputs.ref_art }} -D refart
+          mkdir -p refs; for s in 5 2 14; do gh run download 49962694772 -n yt-desc-y4_seed-${s}_refeq-10_enfase-1_s-2 -D r$s; cp "$(python3 -c "import glob;print(glob.glob('r$s/**/todas.wav',recursive=True)[0])")" refs/s$s.wav; done
+      - id: n
+        env:
+          V: ${{ matrix.v }}
+        run: echo "n=a8-$(echo "$V" | sed 's/ /_/g; s/[=:]/-/g')" >> $GITHUB_OUTPUT
+      - run: python bake/audio8_gerar.py out/${{ steps.n.outputs.n }} "$(python3 -c "import glob;print(glob.glob('refart/**/todas.wav',recursive=True)[0])")" ${{ matrix.v }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.n.outputs.n }}
+          path: out/
+  ouvir:
+    needs: gerar
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy faster-whisper
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -p 'a8-*' -D sis
+      - run: mkdir -p todos && for d in sis/*/*/; do ln -s "$PWD/$d" "todos/$(basename $d)"; done; python bake/sotaque2.py todos/* | tee sotaque.txt
+      - run: python bake/avaliar_continuo.py bake/${{ inputs.texto }} todos/*/ | tee avaliacao.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio8-resumo
+          path: |
+            sotaque.txt
+            avaliacao.txt
