@@ -1,0 +1,77 @@
+name: zonos2
+on:
+  workflow_dispatch:
+    inputs:
+      lista:
+        description: "grupos por máquina separados por ';' (specs do zonos_var.py separadas por espaço)"
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.m.outputs.m }}
+    steps:
+      - id: m
+        env:
+          L: ${{ inputs.lista }}
+        run: echo "m=$(python3 -c "import json,os;print(json.dumps([x.strip() for x in os.environ['L'].split(';') if x.strip()]))")" >> $GITHUB_OUTPUT
+  gerar:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        g: ${{ fromJson(needs.prep.outputs.m) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg cmake
+      - run: git clone -q https://github.com/Zyphra/ZONOS3-Mini z3 && cd z3 && git submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm
+      - run: cd z3/servers/ggml && cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+      - run: pip install -q -U "huggingface_hub[cli]" && cd z3/servers/ggml && hf download Zyphra/ZONOS3-Mini gguf/backbone-ptq.gguf gguf/zac-keep2.gguf gguf/zac.gguf gguf/spk-encoder.gguf gguf/zac-encoder.gguf gguf/ssl-teacher.gguf gguf/steer.gguf --local-dir .
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p refs
+          for s in 5 2 14; do gh run download 49962694772 -n yt-desc-y4_seed-${s}_refeq-10_enfase-1_s-2 -D r$s; cp "$(python3 -c "import glob;print(glob.glob('r$s/**/todas.wav',recursive=True)[0])")" refs/s$s.wav; done
+      - run: |
+          cd z3/servers/ggml
+          (./build/zonos3-server gguf/backbone-ptq.gguf --cpu --steer gguf/steer.gguf --zac gguf/zac-keep2.gguf --zac gguf/zac.gguf --spk-encoder gguf/spk-encoder.gguf --zac-encoder gguf/zac-encoder.gguf --ssl-teacher gguf/ssl-teacher.gguf > ../../../server.log 2>&1 &)
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:1919/v2/capabilities > /dev/null && break; sleep 5; done
+          tail -5 ../../../server.log
+      - id: n
+        env:
+          G: ${{ matrix.g }}
+        run: echo "n=z2-$(echo "$G" | cut -d: -f1 | sed 's/[^a-zA-Z0-9_-]/_/g')" >> $GITHUB_OUTPUT
+      - run: python bake/zonos_var.py out ${{ matrix.g }}
+      - if: always()
+        run: tail -30 server.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.n.outputs.n }}
+          path: out/
+  ouvir:
+    needs: gerar
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy faster-whisper
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -p 'z2-*' -D sis && mkdir -p todos && for d in sis/*/*/; do ln -s "$PWD/$d" "todos/$(basename $d)"; done; ls todos
+      - run: python bake/avaliar_continuo.py bake/texto_neutro.json todos/*/ | tee avaliacao.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: z2-resumo
+          path: avaliacao.txt
