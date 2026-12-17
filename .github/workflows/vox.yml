@@ -1,0 +1,74 @@
+name: vox
+on:
+  workflow_dispatch:
+    inputs:
+      lista:
+        description: "variantes (args do vox_gerar.py separados por ;)"
+        required: true
+      ref_run:
+        description: "run com o artefato da voz de referência"
+        required: true
+      ref_art:
+        description: "nome do artefato (pasta com todas.wav)"
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.m.outputs.m }}
+    steps:
+      - id: m
+        env:
+          L: ${{ inputs.lista }}
+        run: echo "m=$(python3 -c "import json,os;print(json.dumps([x.strip() for x in os.environ['L'].split(';') if x.strip()]))")" >> $GITHUB_OUTPUT
+  gerar:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ${{ fromJson(needs.prep.outputs.m) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q voxcpm faster-whisper soundfile scipy
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.ref_run }} -n ${{ inputs.ref_art }} -D refart
+      - id: n
+        env:
+          V: ${{ matrix.v }}
+        run: echo "n=vox-$(echo "$V" | sed 's/ /_/g; s/[=:]/-/g')" >> $GITHUB_OUTPUT
+      - run: python bake/vox_gerar.py out/${{ steps.n.outputs.n }} "$(python3 -c "import glob;print(glob.glob('refart/**/todas.wav',recursive=True)[0])")" ${{ matrix.v }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.n.outputs.n }}
+          path: out/
+  ouvir:
+    needs: gerar
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy faster-whisper
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -p 'vox-*' -D sis
+      - run: python bake/sotaque2.py sis/*/* | tee sotaque.txt
+      - run: python bake/avaliar_continuo.py bake/texto_neutro.json sis/*/*/ | tee avaliacao.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vox-resumo
+          path: |
+            sotaque.txt
+            avaliacao.txt

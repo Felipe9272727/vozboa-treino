@@ -1,0 +1,44 @@
+"""VoxCPM2 (Apache-2.0, 48 kHz, clonagem com controle de estilo) com a NOSSA voz sintética como referência.
+  python bake/vox_gerar.py <saida> <ref_todas.wav> modo=estilo|fiel|simples [estilo=...] [cfg=2.0] [passos=10] [seed=1] [enfase=1]
+A referência é cortada em ~12 s numa fronteira de frase (Whisper) e a transcrição vai junto no modo fiel."""
+import os, sys, json, re, numpy as np, soundfile as sf, torch
+AQ = os.path.dirname(os.path.abspath(__file__))
+saida, refw = sys.argv[1], sys.argv[2]; a = dict(x.split("=", 1) for x in sys.argv[3:]); os.makedirs(saida, exist_ok=True)
+torch.set_num_threads(os.cpu_count())
+ESTILOS = {
+ "yt": "(youtuber brasileiro, voz masculina amigável e animada, conversando com o público de forma descontraída, com ênfase nas palavras importantes)",
+ "yt_en": "(friendly and lively Brazilian YouTuber, conversational, talking directly to the audience, emphasizes key words)",
+ "calmo": "(narrador brasileiro calmo e amigável, natural, com emoção nas viradas da história)",
+}
+# 1) corta a referência
+from faster_whisper import WhisperModel
+x, sr = sf.read(refw, dtype="float32"); x = x.mean(1) if x.ndim > 1 else x
+from scipy.signal import resample_poly
+from math import gcd
+g = gcd(16000, sr); x16 = resample_poly(x, 16000 // g, sr // g).astype(np.float32)
+wm = WhisperModel("small", device="cpu", compute_type="int8")
+segs, _ = wm.transcribe(x16, language="pt", word_timestamps=True)
+ws = [w for s in segs for w in s.words]
+fim = next((w.end for w in ws if w.word.strip().endswith((".", "?", "!")) and w.end >= 9), ws[-1].end)
+fim = min(fim, 16.0)
+ref = x[: int((fim + 0.15) * sr)]; sf.write(os.path.join(saida, "ref.wav"), ref, sr)
+ref_txt = " ".join(w.word.strip() for w in ws if w.end <= fim + 0.01)
+open(os.path.join(saida, "ref.txt"), "w").write(ref_txt); print("ref", fim, ref_txt, flush=True)
+del wm
+# 2) gera
+from voxcpm import VoxCPM
+m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, optimize=False, device="cpu")
+textos = json.load(open(os.path.join(AQ, "texto_neutro_enfase.json" if a.get("enfase") else "texto_neutro.json")))
+texto = " ".join(textos)
+modo = a.get("modo", "estilo")
+kw = dict(cfg_value=float(a.get("cfg", 2.0)), inference_timesteps=int(a.get("passos", 10)), seed=int(a.get("seed", 1)))
+rp = os.path.join(saida, "ref.wav")
+if modo == "estilo":
+    w = m.generate(text=ESTILOS[a.get("estilo", "yt")] + texto, reference_wav_path=rp, **kw)
+elif modo == "fiel":
+    w = m.generate(text=texto, prompt_wav_path=rp, prompt_text=ref_txt, reference_wav_path=rp, **kw)
+else:
+    w = m.generate(text=texto, reference_wav_path=rp, **kw)
+w = np.asarray(w, np.float32); w = w / (np.abs(w).max() + 1e-9) * 0.89
+sf.write(os.path.join(saida, "todas.wav"), w, m.tts_model.sample_rate); json.dump(a, open(os.path.join(saida, "cfg.json"), "w"))
+print("ok", len(w) / m.tts_model.sample_rate, "s")
