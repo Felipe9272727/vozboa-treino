@@ -41,7 +41,9 @@ jobs:
       - run: pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu && pip install -q voxcpm "torch==2.8.0" "torchaudio==2.8.0" "torchcodec==0.7.*" faster-whisper soundfile scipy
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ inputs.ref_run }} -n ${{ inputs.ref_art }} -D refart
+        run: |
+          gh run download ${{ inputs.ref_run }} -n ${{ inputs.ref_art }} -D refart
+          mkdir -p refs; for s in 5 2 14; do gh run download 49962694772 -n yt-desc-y4_seed-${s}_refeq-10_enfase-1_s-2 -D r$s; cp "$(python3 -c "import glob;print(glob.glob('r$s/**/todas.wav',recursive=True)[0])")" refs/s$s.wav; done
       - id: n
         env:
           V: ${{ matrix.v }}
@@ -65,8 +67,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download ${{ github.run_id }} -p 'vox-*' -D sis
-      - run: python bake/sotaque2.py sis/*/* | tee sotaque.txt
-      - run: python bake/avaliar_continuo.py bake/texto_neutro.json sis/*/*/ | tee avaliacao.txt
+      - run: mkdir -p todos && for d in sis/*/*/; do ln -s "$PWD/$d" "todos/$(basename $d)"; done; python bake/sotaque2.py todos/* | tee sotaque.txt
+      - run: python bake/avaliar_continuo.py bake/texto_neutro.json todos/*/ | tee avaliacao.txt
       - uses: actions/upload-artifact@v4
         with:
           name: vox-resumo
