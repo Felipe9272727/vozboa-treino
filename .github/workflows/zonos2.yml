@@ -48,7 +48,7 @@ jobs:
       - id: n
         env:
           G: ${{ matrix.g }}
-        run: echo "n=z2-$(echo "$G" | cut -d: -f1 | sed 's/[^a-zA-Z0-9_-]/_/g')" >> $GITHUB_OUTPUT
+        run: echo "n=z2-$(echo "$G" | cut -d':' -f1 | sed 's/[^a-zA-Z0-9_-]/_/g')" >> $GITHUB_OUTPUT
       - run: python bake/zonos_var.py out ${{ matrix.g }}
       - if: always()
         run: tail -30 server.log
