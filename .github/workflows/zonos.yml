@@ -1,0 +1,63 @@
+name: zonos
+on:
+  workflow_dispatch:
+    inputs:
+      ref_run:
+        description: "run com o artefato da voz de referência"
+        required: true
+      ref_art:
+        description: "nome do artefato (pasta com todas.wav)"
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  zonos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg cmake
+      - run: git clone -q https://github.com/Zyphra/ZONOS3-Mini z3 && cd z3 && git submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm
+      - run: cd z3/servers/ggml && cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+      - run: pip install -q -U "huggingface_hub[cli]" && cd z3/servers/ggml && hf download Zyphra/ZONOS3-Mini gguf/backbone-ptq.gguf gguf/zac-keep2.gguf gguf/spk-encoder.gguf gguf/zac-encoder.gguf gguf/ssl-teacher.gguf gguf/steer.gguf --local-dir .
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.ref_run }} -n ${{ inputs.ref_art }} -D refart && cp "$(python3 -c "import glob;print(glob.glob('refart/**/todas.wav',recursive=True)[0])")" ref.wav
+      - run: |
+          cd z3/servers/ggml
+          (./build/zonos3-server gguf/backbone-ptq.gguf --cpu --steer gguf/steer.gguf --spk-encoder gguf/spk-encoder.gguf --zac-encoder gguf/zac-encoder.gguf --ssl-teacher gguf/ssl-teacher.gguf > ../../../server.log 2>&1 &)
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:1919/v2/capabilities > ../../../cap.json && break; sleep 5; done
+          head -c 3000 ../../../cap.json; echo
+      - run: python bake/zonos_teste.py out ref.wav
+      - if: always()
+        run: tail -50 server.log; cp server.log cap.json out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zonos-out
+          path: out/
+  ouvir:
+    needs: zonos
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers soundfile scipy faster-whisper
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n zonos-out -D sis
+      - run: python bake/sotaque2.py sis/v* | tee sotaque.txt
+      - run: python bake/avaliar_continuo.py bake/texto_neutro.json sis/v*/ | tee avaliacao.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zonos-resumo
+          path: |
+            sotaque.txt
+            avaliacao.txt
