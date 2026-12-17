@@ -41,6 +41,18 @@ PRON = {"HQ": "agá quê", "roxo": "rocho", "Roxo": "Rocho"} | PRONS[a.get("pron
 for k_, v_ in PRON.items(): textos = [re.sub(rf"\b{k_}\b", v_, x) for x in textos]
 texto = " ".join(textos)
 modo = a.get("modo", "estilo")
+if a.get("falas"):   # uma fala por arquivo (personagem), mesma voz/semente em todas
+    falas = json.load(open(os.path.join(AQ, "falas", a["falas"] + ".json")))
+    i0, i1 = (int(v) for v in a.get("faixa", f"0:{len(falas)}").split(":"))
+    for k_, v_ in PRON.items(): falas = [re.sub(rf"\b{k_}\b", v_, x) for x in falas]
+    kw = dict(cfg_value=float(a.get("cfg", 2.0)), inference_timesteps=int(a.get("passos", 20)))
+    rp = os.path.join(saida, "ref.wav")
+    for i in range(i0, min(i1, len(falas))):
+        torch.manual_seed(int(a.get("seed", 7))); np.random.seed(int(a.get("seed", 7)))
+        w = m.generate(text=falas[i], prompt_wav_path=rp, prompt_text=ref_txt, reference_wav_path=rp, **kw)
+        w = np.asarray(w, np.float32); w = w / (np.abs(w).max() + 1e-9) * 0.89
+        sf.write(os.path.join(saida, f"fala_{i + 1:03d}.wav"), w, m.tts_model.sample_rate); print("fala", i + 1, flush=True)
+    sys.exit(0)
 kw = dict(cfg_value=float(a.get("cfg", 2.0)), inference_timesteps=int(a.get("passos", 10)))
 torch.manual_seed(int(a.get("seed", 1))); np.random.seed(int(a.get("seed", 1)))
 rp = os.path.join(saida, "ref.wav")
