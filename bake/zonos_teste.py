@@ -10,9 +10,7 @@ def post(p, body):
     rq = urllib.request.Request(URL + p, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     return urllib.request.urlopen(rq, timeout=3600).read()
 ctl = get("/v2/controls"); json.dump(ctl, open(os.path.join(saida, "controls.json"), "w"), indent=1)
-disp = set()
-for sname, s in (ctl.get("sets") or {}).items():
-    for d in (s.get("directions") or {}): disp.add(f"{sname}.{d}")
+disp = set(ctl.get("directions") or {})
 print("controles disponíveis:", sorted(disp)[:80], flush=True)
 caps = json.load(open(os.path.join(AQ, "texto_neutro_enfase.json")))
 texto_caps = " ".join(caps)
@@ -27,17 +25,20 @@ for wc, wl in zip(texto_caps.split(), texto.split()):
     pos = i + len(wl)
 print("spans de ênfase:", [texto[a:b] for a, b in spans], flush=True)
 refb64 = base64.b64encode(open(ref, "rb").read()).decode()
-def ok(c): return {k: v for k, v in c.items() if k in disp}
+def ok(c):
+    falta = [k for k in c if k not in disp]
+    assert not falta, f"controles inexistentes: {falta}"
+    return dict(c)
 EMF = ok({"emphasis_nv_nodur.emphasis": 4.0, "mood.arousal": 1.0})
 VAR = {
- "v0_emb": dict(),
- "v1_ref": dict(speaker_mode="reference"),
  "v2_emb_enfase": dict(spans=EMF),
- "v3_emb_enfase_conv": dict(spans=EMF, controls=ok({"delivery.conversational": 2.0})),
  "v4_ref_enfase": dict(speaker_mode="reference", spans=EMF),
- "v5_emb_enfase_expr": dict(spans=EMF, controls=ok({"expressive.expressive": 4.0, "mood.valence": 1.0})),
- "v6_ref_enfase_conv": dict(speaker_mode="reference", spans=EMF, controls=ok({"delivery.conversational": 2.0})),
  "v7_emb_enfase_forte": dict(spans=ok({"emphasis_nv_nodur.emphasis": 6.0, "mood.arousal": 1.5})),
+ "v8_emb_podcaster": dict(spans=EMF, controls=ok({"delivery.conversational": 3.0, "expressive.expressive": 4.0})),
+ "v9_emb_podcaster_feliz": dict(spans=EMF, controls=ok({"delivery.conversational": 2.0, "expressive.expressive": 4.0, "emotions.happy": 2.0})),
+ "v10_emb_interessado": dict(spans=EMF, controls=ok({"emotions.interested": 3.0, "expressive.expressive": 3.0})),
+ "v11_ref_podcaster": dict(speaker_mode="reference", spans=EMF, controls=ok({"delivery.conversational": 3.0, "expressive.expressive": 4.0})),
+ "v12_emb_animado": dict(spans=EMF, controls=ok({"mood.valence": 2.0, "mood.arousal": 2.0, "pitch.pitch_range": 1.0})),
 }
 for nome, v in VAR.items():
     body = {"text": texto, "language": "pt_br", "stream": False, "format": "wav", "seed": 1,
